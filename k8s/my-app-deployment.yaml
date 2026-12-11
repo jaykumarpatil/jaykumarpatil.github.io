@@ -18,6 +18,7 @@ spec:
       containers:
         - name: my-app
           image: my-app:latest
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 4000

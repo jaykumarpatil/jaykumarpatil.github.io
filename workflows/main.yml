@@ -37,3 +37,21 @@ jobs:
         with:
           artifacts: "dist/angular-githubaction/*"
           token: ${{ secrets.TOKEN }}
+
+      - name: Deploy to Kubernetes
+        env:
+          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG }}
+        run: |
+          # Restore kubeconfig provided as a base64 secret.
+          echo "$KUBECONFIG_DATA" | base64 -d > kubeconfig
+          export KUBECONFIG=kubeconfig
+
+          # Apply the full manifest set first so the Deployment exists in-cluster.
+          # The previous deploy failed because it attempted to patch a Deployment
+          # that had never been created in the cluster.
+          kubectl apply -k k8s/
+          kubectl rollout status deployment/my-app-deployment -n default --timeout=120s
+
+          # Trigger a fresh rollout (restart) so the latest image is pulled.
+          kubectl patch deployment my-app-deployment -n default --type merge \
+            -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"kubectl.kubernetes.io/restartedAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}}}}}"
