@@ -78,18 +78,43 @@ const PAGE: &str = r##"<!DOCTYPE html>
     --muted: #a0a0b8;
     --card: #1e1e2c;
   }
+  :root {
+    /* Design tokens: spacing scale, radii, elevation, motion. */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-6: 1.5rem;
+    --radius-sm: 0.5rem;
+    --radius-pill: 999px;
+    --shadow-1: 0 1px 3px rgb(0 0 0 / 0.12);
+    --shadow-2: 0 4px 12px rgb(0 0 0 / 0.18);
+    --motion-fast: 120ms;
+    --motion-base: 200ms;
+    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
   #theme-toggle {
-    margin-top: 0.75rem;
+    margin-top: var(--space-3);
     background: var(--card);
     color: var(--fg);
     border: 1px solid var(--accent);
-    border-radius: 999px;
-    padding: 0.35rem 1rem;
+    border-radius: var(--radius-pill);
+    padding: 0.35rem var(--space-4);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out),
+      transform var(--motion-fast) var(--ease-out),
+      box-shadow var(--motion-base) var(--ease-out);
   }
-  #theme-toggle:hover { background: var(--accent); color: var(--bg); }
+  #theme-toggle:hover {
+    background: var(--accent);
+    color: var(--bg);
+    box-shadow: var(--shadow-1);
+  }
+  #theme-toggle:active { transform: scale(0.97); }
   * { box-sizing: border-box; }
   body {
     margin: 0;
@@ -133,9 +158,16 @@ const PAGE: &str = r##"<!DOCTYPE html>
   }
   .card {
     background: var(--card);
-    border-radius: 0.5rem;
-    padding: 1rem 1.25rem;
+    border-radius: var(--radius-sm);
+    padding: var(--space-4) 1.25rem;
     margin: 0;
+    transition:
+      transform var(--motion-base) var(--ease-out),
+      box-shadow var(--motion-base) var(--ease-out);
+  }
+  .card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-2);
   }
   .card h3 { margin-top: 0; }
   .timeline {
@@ -156,9 +188,16 @@ const PAGE: &str = r##"<!DOCTYPE html>
   ul.chips li {
     background: var(--card);
     border: 1px solid var(--accent);
-    border-radius: 999px;
-    padding: 0.25rem 0.75rem;
+    border-radius: var(--radius-pill);
+    padding: var(--space-1) var(--space-3);
     font-size: 0.9rem;
+    transition:
+      transform var(--motion-fast) var(--ease-out),
+      box-shadow var(--motion-fast) var(--ease-out);
+  }
+  ul.chips li:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-1);
   }
   address { font-style: normal; }
   a { color: var(--accent); }
@@ -167,6 +206,14 @@ const PAGE: &str = r##"<!DOCTYPE html>
     outline-offset: 2px;
   }
   footer { border-top: 1px solid var(--muted); font-size: 0.9rem; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+    }
+  }
 </style>
 </head>
 <body>
@@ -305,7 +352,76 @@ fn run(listener: TcpListener) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Color tokens mirrored from the CSS custom properties in `PAGE`.
+/// The `theme_tokens_match_css_custom_properties` test keeps this in sync.
+fn theme_tokens(theme: &str) -> Vec<(&'static str, &'static str, &'static str)> {
+    // (foreground token name, fg hex, bg hex)
+    match theme {
+        "light" => vec![
+            ("fg on bg", "#1a1a2e", "#ffffff"),
+            ("accent on bg", "#0b6e4f", "#ffffff"),
+            ("muted on bg", "#55556b", "#ffffff"),
+            ("fg on card", "#1a1a2e", "#f4f4f8"),
+            ("accent on card", "#0b6e4f", "#f4f4f8"),
+            ("muted on card", "#55556b", "#f4f4f8"),
+        ],
+        "dark" => vec![
+            ("fg on bg", "#f0f0f5", "#12121a"),
+            ("accent on bg", "#4ade80", "#12121a"),
+            ("muted on bg", "#a0a0b8", "#12121a"),
+            ("fg on card", "#f0f0f5", "#1e1e2c"),
+            ("accent on card", "#4ade80", "#1e1e2c"),
+            ("muted on card", "#a0a0b8", "#1e1e2c"),
+        ],
+        other => panic!("unknown theme {other:?}"),
+    }
+}
+
+/// Parse a `#rrggbb` hex color into linear-light sRGB channels (0.0..=1.0).
+fn parse_hex_rgb(hex: &str) -> (f64, f64, f64) {
+    let hex = hex.trim_start_matches('#');
+    assert_eq!(hex.len(), 6, "expected a 6-digit hex color, got {hex:?}");
+    let r = u8::from_str_radix(&hex[0..2], 16).expect("valid hex");
+    let g = u8::from_str_radix(&hex[2..4], 16).expect("valid hex");
+    let b = u8::from_str_radix(&hex[4..6], 16).expect("valid hex");
+    (r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0)
+}
+
+/// WCAG 2.1 relative luminance of an sRGB color (see WCAG relative luminance definition).
+fn relative_luminance(hex: &str) -> f64 {
+    let channel = |c: f64| {
+        if c <= 0.03928 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let (r, g, b) = parse_hex_rgb(hex);
+    0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+}
+
+/// WCAG contrast ratio between two colors, in the range 1.0..=21.0.
+fn contrast_ratio(fg: &str, bg: &str) -> f64 {
+    let l1 = relative_luminance(fg);
+    let l2 = relative_luminance(bg);
+    let (lighter, darker) = if l1 >= l2 { (l1, l2) } else { (l2, l1) };
+    (lighter + 0.05) / (darker + 0.05)
+}
+
+/// Startup accessibility self-check: log the WCAG contrast ratio of every
+/// theme text/background pair so regressions are visible in server logs.
+fn self_check_contrast() {
+    for theme in ["light", "dark"] {
+        for (label, fg, bg) in theme_tokens(theme) {
+            let ratio = contrast_ratio(fg, bg);
+            let status = if ratio >= 4.5 { "AA ok" } else { "AA FAIL" };
+            eprintln!("contrast [{theme}] {label}: {ratio:.2}:1 ({status})");
+        }
+    }
+}
+
 fn main() {
+    self_check_contrast();
     let addr = std::env::var("BIND_ADDR").unwrap_or_else(|_| "0.0.0.0:3000".to_string());
     let listener = TcpListener::bind(&addr).expect("failed to bind TCP listener");
     eprintln!("listening on {addr}");
@@ -510,5 +626,93 @@ mod tests {
         assert!(PAGE.contains("grid-template-columns"));
         assert!(PAGE.contains("display: flex"));
         assert!(PAGE.contains("@media (min-width: 40rem)"));
+    }
+
+    #[test]
+    fn contrast_ratio_matches_wcag_reference_values() {
+        // Black on white is the canonical maximum: 21:1.
+        assert!((contrast_ratio("#000000", "#ffffff") - 21.0).abs() < 0.01);
+        // Identical colors have no contrast.
+        assert!((contrast_ratio("#4ade80", "#4ade80") - 1.0).abs() < 0.01);
+        // Known pair: #777777 on #ffffff is ~4.48:1 (just below AA).
+        assert!((contrast_ratio("#777777", "#ffffff") - 4.48).abs() < 0.02);
+    }
+
+    #[test]
+    fn theme_tokens_match_css_custom_properties() {
+        // Guard: every token asserted in the contrast tests must exist in PAGE.
+        for theme in ["light", "dark"] {
+            for (_, fg, bg) in theme_tokens(theme) {
+                assert!(PAGE.contains(fg), "PAGE missing color {fg}");
+                assert!(PAGE.contains(bg), "PAGE missing color {bg}");
+            }
+        }
+    }
+
+    #[test]
+    fn all_theme_text_pairs_meet_wcag_aa_contrast() {
+        // WCAG 2.1 AA requires >= 4.5:1 for normal text.
+        for theme in ["light", "dark"] {
+            for (label, fg, bg) in theme_tokens(theme) {
+                let ratio = contrast_ratio(fg, bg);
+                assert!(
+                    ratio >= 4.5,
+                    "theme {theme}: {label} ({fg} on {bg}) has contrast {ratio:.2}:1 < 4.5:1"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn page_defines_modern_design_tokens() {
+        for token in [
+            "--space-1",
+            "--space-2",
+            "--space-3",
+            "--space-4",
+            "--space-6",
+            "--radius-sm",
+            "--radius-pill",
+            "--shadow-1",
+            "--shadow-2",
+            "--motion-fast",
+            "--motion-base",
+            "--ease-out",
+        ] {
+            assert!(PAGE.contains(token), "PAGE missing design token {token}");
+        }
+    }
+
+    #[test]
+    fn components_consume_design_tokens() {
+        // Tokens must actually be consumed, not just declared.
+        assert!(PAGE.contains("border-radius: var(--radius-pill)"));
+        assert!(PAGE.contains("border-radius: var(--radius-sm)"));
+        assert!(PAGE.contains("box-shadow: var(--shadow-2)"));
+        assert!(PAGE.contains("var(--motion-base) var(--ease-out)"));
+    }
+
+    #[test]
+    fn cards_and_chips_have_hover_micro_interactions() {
+        assert!(PAGE.contains(".card:hover"));
+        assert!(PAGE.contains("transform: translateY(-2px)"));
+        assert!(PAGE.contains("ul.chips li:hover"));
+        assert!(PAGE.contains("#theme-toggle:active"));
+        assert!(PAGE.contains("transform: scale(0.97)"));
+    }
+
+    #[test]
+    fn reduced_motion_preference_disables_animations() {
+        assert!(PAGE.contains("@media (prefers-reduced-motion: reduce)"));
+        assert!(PAGE.contains("transition-duration: 0.01ms !important"));
+        assert!(PAGE.contains("animation-duration: 0.01ms !important"));
+    }
+
+    #[test]
+    fn theme_toggle_hover_state_meets_wcag_aa_contrast() {
+        // The theme toggle hover state swaps fg/bg: the accent color becomes
+        // the background, so verify that inverted pairing in both themes too.
+        assert!(contrast_ratio("#ffffff", "#0b6e4f") >= 4.5); // light hover
+        assert!(contrast_ratio("#12121a", "#4ade80") >= 4.5); // dark hover
     }
 }
