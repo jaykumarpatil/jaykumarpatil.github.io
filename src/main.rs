@@ -109,7 +109,47 @@ const PAGE: &str = r##"<!DOCTYPE html>
     outline: none;
   }
   footer { border-top: 1px solid var(--muted); font-size: 0.9rem; color: var(--muted); }
+  /* Explicit theme override (set by the toggle script) beats OS preference */
+  :root[data-theme="light"] {
+    --bg: #ffffff;
+    --fg: #1a1a2e;
+    --accent: #0b6e4f;
+    --muted: #55556b;
+    --card: #f4f4f8;
+  }
+  :root[data-theme="dark"] {
+    --bg: #12121a;
+    --fg: #f0f0f5;
+    --accent: #4ade80;
+    --muted: #a0a0b8;
+    --card: #1e1e2c;
+  }
+  button.theme-toggle {
+    margin-top: 1rem;
+    background: var(--card);
+    color: var(--fg);
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    padding: 0.35rem 1rem;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.theme-toggle[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--bg);
+  }
 </style>
+<script>
+(function () {
+  try {
+    var stored = localStorage.getItem('theme');
+    var dark = stored === 'dark' ||
+      (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  } catch (e) { /* storage unavailable: keep OS preference */ }
+})();
+</script>
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -125,6 +165,9 @@ const PAGE: &str = r##"<!DOCTYPE html>
       <li><a href="#contact">Contact</a></li>
     </ul>
   </nav>
+  <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
+    Dark theme
+  </button>
 </header>
 <main id="main-content" tabindex="-1">
   <section id="about" aria-labelledby="about-heading">
@@ -185,6 +228,25 @@ const PAGE: &str = r##"<!DOCTYPE html>
 <footer>
   <p>&copy; 2026 Jay Kumar Patil — served from a zero-dependency Rust binary.</p>
 </footer>
+<script>
+(function () {
+  var btn = document.getElementById('theme-toggle');
+  if (!btn) return;
+  function sync() {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    btn.textContent = dark ? 'Light theme' : 'Dark theme';
+  }
+  sync();
+  btn.addEventListener('click', function () {
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    var next = dark ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('theme', next); } catch (e) { /* ignore */ }
+    sync();
+  });
+})();
+</script>
 </body>
 </html>
 "##;
@@ -288,6 +350,22 @@ mod tests {
         assert!(PAGE.contains("a:focus-visible, button:focus-visible"));
         assert!(PAGE.contains("a:focus:not(:focus-visible)"));
         assert!(PAGE.contains("outline: 3px solid var(--accent)"));
+    }
+
+    #[test]
+    fn theme_toggle_is_present_and_fouc_free() {
+        // FOUC-free: theme is applied from localStorage before first paint.
+        let head_end = PAGE.find("</head>").expect("page has </head>");
+        let head = &PAGE[..head_end];
+        assert!(head.contains("localStorage.getItem('theme')"));
+        assert!(head.contains("data-theme"));
+        // Toggle button exposes pressed state for assistive tech.
+        assert!(PAGE.contains("id=\"theme-toggle\""));
+        assert!(PAGE.contains("aria-pressed"));
+        assert!(PAGE.contains("localStorage.setItem('theme', next)"));
+        // Explicit theme override beats OS preference.
+        assert!(PAGE.contains(":root[data-theme=\"dark\"]"));
+        assert!(PAGE.contains(":root[data-theme=\"light\"]"));
     }
 
     #[test]

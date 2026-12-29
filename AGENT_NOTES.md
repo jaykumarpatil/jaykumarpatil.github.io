@@ -14,6 +14,8 @@
 - Keyboard accessibility completed: skip-to-content link targeting focusable `<main tabindex="-1">`, `:focus-visible` outlines with `:focus`/`:not(:focus-visible)` fallback for older browsers, native ARIA landmarks (`header`/`nav`/`main`/`footer`) with `aria-label`/`aria-labelledby`, covered by unit tests.
 - Repo hygiene: `target/` build artifacts were accidentally committed on the agent branch (72-file PR diff). Added `/target` to `.gitignore` and squashed the branch onto `dev` so the PR diff stays <= 10 files. CI `cargo fmt` failure was an environment issue (rustfmt component missing in CI toolchain); code is fmt-clean locally.
 
+- Theme toggle persistence completed: FOUC-free inline `<head>` script applies `data-theme` from `localStorage` (falling back to OS `prefers-color-scheme`) before first paint; header toggle button exposes `aria-pressed` state and persists the choice; explicit `:root[data-theme]` overrides beat OS preference. Covered by unit test `theme_toggle_is_present_and_fouc_free`.
+
 ## Prioritized Backlog
-1. Add theme toggle persistence (`localStorage` + FOUC-free inline script) and `aria-pressed` state.
-2. Add unit/integration tests for all HTTP routes, status codes, and HTML escaping.
+1. Add unit/integration tests for all HTTP routes, status codes, and HTML escaping.
+2. Serve static assets (favicon, robots.txt) with correct Content-Type and 404 handling.
