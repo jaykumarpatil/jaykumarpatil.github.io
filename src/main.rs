@@ -25,6 +25,10 @@ const PAGE: &str = r##"<!DOCTYPE html>
     --accent: #0b6e4f;
     --muted: #55556b;
     --card: #f4f4f8;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    --shadow-hover: 0 6px 16px rgba(0, 0, 0, 0.18);
+    --dur: 180ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -33,6 +37,8 @@ const PAGE: &str = r##"<!DOCTYPE html>
       --accent: #4ade80;
       --muted: #a0a0b8;
       --card: #1e1e2c;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+      --shadow-hover: 0 6px 16px rgba(0, 0, 0, 0.65);
     }
   }
   :root[data-theme="light"] {
@@ -48,6 +54,8 @@ const PAGE: &str = r##"<!DOCTYPE html>
     --accent: #4ade80;
     --muted: #a0a0b8;
     --card: #1e1e2c;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    --shadow-hover: 0 6px 16px rgba(0, 0, 0, 0.65);
   }
   #theme-toggle {
     margin-top: 0.75rem;
@@ -91,8 +99,13 @@ const PAGE: &str = r##"<!DOCTYPE html>
     flex-wrap: wrap;
     gap: 0.5rem 1.25rem;
   }
-  nav a { text-decoration: none; font-weight: 600; }
-  nav a:hover { text-decoration: underline; }
+  nav a {
+    text-decoration: none;
+    font-weight: 600;
+    background: linear-gradient(currentColor, currentColor) no-repeat left bottom / 0% 2px;
+    transition: background-size var(--dur) var(--ease);
+  }
+  nav a:hover, nav a:focus-visible { background-size: 100% 2px; }
   section { margin: 2rem 0; }
   .grid {
     display: grid;
@@ -107,6 +120,12 @@ const PAGE: &str = r##"<!DOCTYPE html>
     border-radius: 0.5rem;
     padding: 1rem 1.25rem;
     margin: 0;
+    box-shadow: var(--shadow);
+    transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+  }
+  .card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-hover);
   }
   .card h3 { margin-top: 0; }
   .timeline {
@@ -130,12 +149,27 @@ const PAGE: &str = r##"<!DOCTYPE html>
     border-radius: 999px;
     padding: 0.25rem 0.75rem;
     font-size: 0.9rem;
+    transition: transform var(--dur) var(--ease), background-color var(--dur) var(--ease);
+  }
+  ul.chips li:hover {
+    transform: scale(1.06);
+    background: var(--accent);
+    color: var(--bg);
   }
   address { font-style: normal; }
   a { color: var(--accent); }
   a:focus-visible, button:focus-visible {
     outline: 3px solid var(--accent);
     outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+    }
+    .card:hover, ul.chips li:hover { transform: none; }
   }
   footer { border-top: 1px solid var(--muted); font-size: 0.9rem; color: var(--muted); }
 </style>
@@ -406,5 +440,41 @@ mod tests {
         assert!(PAGE.contains("grid-template-columns"));
         assert!(PAGE.contains("display: flex"));
         assert!(PAGE.contains("@media (min-width: 40rem)"));
+    }
+
+    #[test]
+    fn page_defines_modern_design_tokens() {
+        // Elevation + motion tokens live on :root so components reference
+        // them instead of hard-coded values.
+        assert!(PAGE.contains("--shadow:"));
+        assert!(PAGE.contains("--shadow-hover:"));
+        assert!(PAGE.contains("--dur:"));
+        assert!(PAGE.contains("--ease:"));
+    }
+
+    #[test]
+    fn page_has_card_hover_lift_micro_interaction() {
+        assert!(PAGE.contains("box-shadow: var(--shadow)"));
+        assert!(PAGE.contains("box-shadow: var(--shadow-hover)"));
+        assert!(PAGE.contains("transform: translateY(-2px)"));
+        assert!(PAGE.contains("transition: transform var(--dur) var(--ease)"));
+    }
+
+    #[test]
+    fn page_has_animated_nav_underline_and_chip_hover() {
+        // Nav links animate an underline via a gradient background-size trick.
+        assert!(PAGE.contains("background: linear-gradient(currentColor, currentColor)"));
+        assert!(PAGE.contains("background-size: 100% 2px"));
+        // Skill chips scale on hover.
+        assert!(PAGE.contains("transform: scale(1.06)"));
+    }
+
+    #[test]
+    fn page_respects_prefers_reduced_motion() {
+        assert!(PAGE.contains("@media (prefers-reduced-motion: reduce)"));
+        assert!(PAGE.contains("transition-duration: 0.01ms !important"));
+        assert!(PAGE.contains("animation-duration: 0.01ms !important"));
+        // Hover transforms are neutralized for reduced motion.
+        assert!(PAGE.contains(".card:hover, ul.chips li:hover { transform: none; }"));
     }
 }
