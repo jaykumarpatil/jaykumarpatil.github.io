@@ -7,6 +7,16 @@ const PAGE: &str = r##"<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem("theme");
+    if (t === "dark" || t === "light") {
+      document.documentElement.setAttribute("data-theme", t);
+    }
+  } catch (e) { /* storage unavailable: fall back to system preference */ }
+})();
+</script>
 <title>Jay Kumar Patil — Portfolio</title>
 <style>
   :root {
@@ -25,6 +35,32 @@ const PAGE: &str = r##"<!DOCTYPE html>
       --card: #1e1e2c;
     }
   }
+  :root[data-theme="light"] {
+    --bg: #ffffff;
+    --fg: #1a1a2e;
+    --accent: #0b6e4f;
+    --muted: #55556b;
+    --card: #f4f4f8;
+  }
+  :root[data-theme="dark"] {
+    --bg: #12121a;
+    --fg: #f0f0f5;
+    --accent: #4ade80;
+    --muted: #a0a0b8;
+    --card: #1e1e2c;
+  }
+  #theme-toggle {
+    margin-top: 0.75rem;
+    background: var(--card);
+    color: var(--fg);
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    padding: 0.35rem 1rem;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  #theme-toggle:hover { background: var(--accent); color: var(--bg); }
   * { box-sizing: border-box; }
   body {
     margin: 0;
@@ -118,6 +154,7 @@ const PAGE: &str = r##"<!DOCTYPE html>
       <li><a href="#contact">Contact</a></li>
     </ul>
   </nav>
+  <button id="theme-toggle" type="button" aria-pressed="false" aria-label="Toggle dark theme">Dark theme</button>
 </header>
 <main id="main-content" role="main">
   <section id="about" aria-labelledby="about-heading">
@@ -175,6 +212,30 @@ const PAGE: &str = r##"<!DOCTYPE html>
 <footer role="contentinfo">
   <p>&copy; 2026 Jay Kumar Patil — served from a zero-dependency Rust binary.</p>
 </footer>
+<script>
+(function () {
+  var root = document.documentElement;
+  var btn = document.getElementById("theme-toggle");
+  if (!btn) return;
+  function effectiveTheme() {
+    var t = root.getAttribute("data-theme");
+    if (t === "dark" || t === "light") return t;
+    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  }
+  function sync() {
+    btn.setAttribute("aria-pressed", effectiveTheme() === "dark" ? "true" : "false");
+  }
+  btn.addEventListener("click", function () {
+    var next = effectiveTheme() === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("theme", next); } catch (e) { /* ignore */ }
+    sync();
+  });
+  sync();
+})();
+</script>
 </body>
 </html>
 "##;
@@ -300,6 +361,43 @@ mod tests {
         ] {
             assert!(PAGE.contains(href), "nav missing {href}");
         }
+    }
+
+    #[test]
+    fn page_has_theme_toggle_button_with_aria_pressed() {
+        assert!(PAGE.contains("<button id=\"theme-toggle\" type=\"button\" aria-pressed=\"false\""));
+        assert!(PAGE.contains("aria-label=\"Toggle dark theme\""));
+    }
+
+    #[test]
+    fn page_has_fouc_free_theme_bootstrap_script() {
+        // The bootstrap script must live in <head> so the stored theme is
+        // applied before first paint (no flash of unstyled/wrong theme).
+        let head_start = PAGE.find("<head>").expect("page missing <head>");
+        let head_end = PAGE.find("</head>").expect("page missing </head>");
+        let head = &PAGE[head_start..head_end];
+        assert!(
+            head.contains("localStorage.getItem(\"theme\")"),
+            "head missing theme bootstrap"
+        );
+        assert!(
+            head.contains("data-theme"),
+            "head bootstrap missing data-theme"
+        );
+        assert!(head.contains("<script>"), "head missing inline script");
+    }
+
+    #[test]
+    fn page_persists_theme_choice_and_syncs_aria_pressed() {
+        assert!(PAGE.contains("localStorage.setItem(\"theme\", next)"));
+        assert!(PAGE.contains("btn.setAttribute(\"aria-pressed\", effectiveTheme() === \"dark\" ? \"true\" : \"false\")"));
+        assert!(PAGE.contains("root.setAttribute(\"data-theme\", next)"));
+    }
+
+    #[test]
+    fn page_defines_explicit_theme_overrides() {
+        assert!(PAGE.contains(":root[data-theme=\"light\"]"));
+        assert!(PAGE.contains(":root[data-theme=\"dark\"]"));
     }
 
     #[test]
