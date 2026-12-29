@@ -11,6 +11,7 @@ const PAGE: &str = r##"<!DOCTYPE html>
 <meta name="robots" content="index, follow">
 <meta name="author" content="Jay Kumar Patil">
 <link rel="canonical" href="https://example.com/">
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Jay Kumar Patil — Portfolio">
 <meta property="og:description" content="Platform / Software Engineer — building reliable, human-friendly systems.">
@@ -100,6 +101,8 @@ const PAGE: &str = r##"<!DOCTYPE html>
     border: 1px solid var(--accent);
     border-radius: var(--radius-pill);
     padding: 0.35rem var(--space-4);
+    min-width: 44px;
+    min-height: 44px;
     font: inherit;
     font-weight: 600;
     cursor: pointer;
@@ -130,6 +133,11 @@ const PAGE: &str = r##"<!DOCTYPE html>
     background: var(--accent);
     color: var(--bg);
     padding: 0.5rem 1rem;
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     z-index: 10;
   }
   a.skip-link:focus { left: 0; }
@@ -145,7 +153,17 @@ const PAGE: &str = r##"<!DOCTYPE html>
     flex-wrap: wrap;
     gap: 0.5rem 1.25rem;
   }
-  nav a { text-decoration: none; font-weight: 600; }
+  nav a {
+    text-decoration: none;
+    font-weight: 600;
+    /* Meet the 44x44px minimum touch target size on small screens. */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 var(--space-2);
+  }
   nav a:hover { text-decoration: underline; }
   section { margin: 2rem 0; }
   .grid {
@@ -200,6 +218,15 @@ const PAGE: &str = r##"<!DOCTYPE html>
     box-shadow: var(--shadow-1);
   }
   address { font-style: normal; }
+  address a {
+    /* Meet the 44x44px minimum touch target size on small screens. */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    vertical-align: middle;
+  }
   a { color: var(--accent); }
   a:focus-visible, button:focus-visible {
     outline: 3px solid var(--accent);
@@ -223,8 +250,9 @@ const PAGE: &str = r##"<!DOCTYPE html>
   <p class="tagline">Platform / Software Engineer — building reliable, human-friendly systems.</p>
   <nav aria-label="Portfolio sections">
     <ul>
-      <li><a href="#about">About</a></li>
-      <li><a href="#projects">Projects</a></li>
+      <li><a href="/">Home</a></li>
+      <li><a href="/about">About</a></li>
+      <li><a href="/projects">Projects</a></li>
       <li><a href="#experience">Experience</a></li>
       <li><a href="#skills">Skills</a></li>
       <li><a href="#contact">Contact</a></li>
@@ -323,20 +351,171 @@ fn response(status: &str, body: &str) -> String {
     )
 }
 
+/// Build a minimal 16x16 32bpp Windows ICO file (a simple accent-dot glyph)
+/// so the browser's implicit `/favicon.ico` request gets a 200 instead of 404.
+fn favicon_ico() -> Vec<u8> {
+    const SIZE: u32 = 16;
+    // Opaque accent green (#4ade80) in BGRA order.
+    let glyph = [0x80u8, 0xdeu8, 0x4au8, 0xffu8];
+    let mut pixels = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    for y in (0..SIZE).rev() {
+        for x in 0..SIZE {
+            let dx = x as f64 - 7.5;
+            let dy = y as f64 - 7.5;
+            if dx * dx + dy * dy <= 49.0 {
+                pixels.extend_from_slice(&glyph);
+            } else {
+                pixels.extend_from_slice(&[0u8; 4]);
+            }
+        }
+    }
+    // 1bpp AND mask: every row padded to a 32-bit boundary (4 bytes x 16 rows).
+    let bytes_per_row = (((SIZE + 31) / 32) * 4) as usize;
+    let and_mask = vec![0u8; bytes_per_row * SIZE as usize];
+    // BITMAPINFOHEADER: height is doubled (XOR image + AND mask).
+    let mut header = Vec::with_capacity(40);
+    header.extend_from_slice(&40u32.to_le_bytes()); // header size
+    header.extend_from_slice(&SIZE.to_le_bytes()); // width
+    header.extend_from_slice(&(SIZE * 2).to_le_bytes()); // height
+    header.extend_from_slice(&1u16.to_le_bytes()); // planes
+    header.extend_from_slice(&32u16.to_le_bytes()); // bits per pixel
+    header.extend_from_slice(&0u32.to_le_bytes()); // compression
+    header.extend_from_slice(&0u32.to_le_bytes()); // image size (optional)
+    header.extend_from_slice(&0u32.to_le_bytes()); // x pixels per meter
+    header.extend_from_slice(&0u32.to_le_bytes()); // y pixels per meter
+    header.extend_from_slice(&0u32.to_le_bytes()); // colors used
+    header.extend_from_slice(&0u32.to_le_bytes()); // colors important
+    let image_len = header.len() + pixels.len() + and_mask.len();
+    let mut out = Vec::new();
+    out.extend_from_slice(&[0u8, 0, 1, 0, 1, 0]); // ICONDIR: type 1, one image
+    out.extend_from_slice(&[SIZE as u8, SIZE as u8, 0, 0]); // w, h, colors, reserved
+    out.extend_from_slice(&[1, 0, 32, 0]); // planes, bit count
+    out.extend_from_slice(&(image_len as u32).to_le_bytes());
+    out.extend_from_slice(&22u32.to_le_bytes()); // data offset (6 + 16)
+    out.extend_from_slice(&header);
+    out.extend_from_slice(&pixels);
+    out.extend_from_slice(&and_mask);
+    out
+}
+
+/// Full HTTP response for `GET /favicon.ico`: 200 OK with the generated ICO.
+fn favicon_response() -> Vec<u8> {
+    let body = favicon_ico();
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: image/x-icon\r\nContent-Length: {}\r\nCache-Control: public, max-age=86400\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let mut resp = head.into_bytes();
+    resp.extend_from_slice(&body);
+    resp
+}
+
+/// Route the request path to the appropriate response.
+/// Returns (status_code, body) tuple.
+fn route(path: &str) -> (&'static str, String) {
+    match path {
+        "/" | "" => ("200 OK", PAGE.to_string()),
+        "/health" => ("200 OK", "OK".to_string()),
+        "/about" => ("200 OK", about_page()),
+        "/projects" => ("200 OK", projects_page()),
+        _ => ("404 Not Found", not_found_page(path)),
+    }
+}
+
+/// Escape HTML special characters to prevent XSS.
+fn escape_html(input: &str) -> String {
+    input
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#x27;")
+}
+
+fn about_page() -> String {
+    r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About — Jay Kumar Patil</title>
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
+<style>body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 0 auto; padding: 1.5rem; }</style>
+</head>
+<body>
+<h1>About</h1>
+<p>I design and build distributed systems and developer tooling, with a focus on accessibility, performance, and clean architecture.</p>
+<a href="/">← Back to home</a>
+</body>
+</html>"#
+        .to_string()
+}
+
+fn projects_page() -> String {
+    r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projects — Jay Kumar Patil</title>
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
+<style>body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 0 auto; padding: 1.5rem; }</style>
+</head>
+<body>
+<h1>Projects</h1>
+<p>Featured projects and case studies.</p>
+<a href="/">← Back to home</a>
+</body>
+</html>"#
+        .to_string()
+}
+
+fn not_found_page(path: &str) -> String {
+    let escaped_path = escape_html(path);
+    format!(
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>404 — Page Not Found</title>
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
+<style>body {{ font-family: system-ui, sans-serif; max-width: 60rem; margin: 0 auto; padding: 1.5rem; }}</style>
+</head>
+<body>
+<h1>404 — Page Not Found</h1>
+<p>The requested path <code>{escaped_path}</code> does not exist.</p>
+<a href="/">← Back to home</a>
+</body>
+</html>"#
+    )
+}
+
 fn handle_client(mut stream: TcpStream) {
     let peer = stream
         .peer_addr()
         .map(|a| a.to_string())
         .unwrap_or_else(|_| "unknown".to_string());
+    let mut path = String::new();
     if let Ok(try_clone) = stream.try_clone() {
         let mut reader = BufReader::new(try_clone);
         let mut line = String::new();
         if reader.read_line(&mut line).unwrap_or(0) > 0 {
             eprintln!("[{peer}] {}", line.trim());
+            // Parse the path from the request line (e.g., "GET /path HTTP/1.1")
+            let mut parts = line.split_whitespace();
+            if let Some(request_path) = parts.nth(1) {
+                path = request_path.to_string();
+            }
         }
     }
-    let resp = response("200 OK", PAGE);
-    let _ = stream.write_all(resp.as_bytes());
+    let resp = if path == "/favicon.ico" {
+        favicon_response()
+    } else {
+        let (status, body) = route(&path);
+        response(status, &body).into_bytes()
+    };
+    let _ = stream.write_all(&resp);
     let _ = stream.flush();
 }
 
@@ -497,9 +676,11 @@ mod tests {
     #[test]
     fn page_has_accessible_navigation() {
         assert!(PAGE.contains("<nav aria-label=\"Portfolio sections\">"));
+        // Home and about/projects use actual routes, others use anchor links
         for href in [
-            "href=\"#about\"",
-            "href=\"#projects\"",
+            "href=\"/\"",
+            "href=\"/about\"",
+            "href=\"/projects\"",
             "href=\"#experience\"",
             "href=\"#skills\"",
             "href=\"#contact\"",
@@ -714,5 +895,446 @@ mod tests {
         // the background, so verify that inverted pairing in both themes too.
         assert!(contrast_ratio("#ffffff", "#0b6e4f") >= 4.5); // light hover
         assert!(contrast_ratio("#12121a", "#4ade80") >= 4.5); // dark hover
+    }
+
+    // ==========================================================================
+    // HTTP Routing Tests
+    // ==========================================================================
+
+    #[test]
+    fn route_root_returns_200_ok() {
+        let (status, body) = route("/");
+        assert_eq!(status, "200 OK");
+        assert!(body.contains("<h1>Jay Kumar Patil</h1>"));
+        assert!(body.contains("Portfolio"));
+    }
+
+    #[test]
+    fn route_empty_path_returns_200_ok() {
+        let (status, body) = route("");
+        assert_eq!(status, "200 OK");
+        assert!(body.contains("Jay Kumar Patil"));
+    }
+
+    #[test]
+    fn route_health_returns_200_ok() {
+        let (status, body) = route("/health");
+        assert_eq!(status, "200 OK");
+        assert_eq!(body, "OK");
+    }
+
+    #[test]
+    fn route_about_returns_200_ok() {
+        let (status, body) = route("/about");
+        assert_eq!(status, "200 OK");
+        assert!(body.contains("<h1>About</h1>"));
+        assert!(body.contains("distributed systems"));
+    }
+
+    #[test]
+    fn route_projects_returns_200_ok() {
+        let (status, body) = route("/projects");
+        assert_eq!(status, "200 OK");
+        assert!(body.contains("<h1>Projects</h1>"));
+        assert!(body.contains("Featured projects"));
+    }
+
+    #[test]
+    fn route_unknown_path_returns_404() {
+        let (status, body) = route("/nonexistent");
+        assert_eq!(status, "404 Not Found");
+        assert!(body.contains("404"));
+        assert!(body.contains("Page Not Found"));
+        assert!(body.contains("/nonexistent"));
+    }
+
+    #[test]
+    fn route_404_escapes_html_in_path() {
+        let malicious_path = "/<script>alert('xss')</script>";
+        let (status, body) = route(malicious_path);
+        assert_eq!(status, "404 Not Found");
+        // The escaped path should not contain raw HTML tags
+        assert!(body.contains("&lt;script&gt;"));
+        assert!(body.contains("&lt;/script&gt;"));
+        assert!(!body.contains("<script>")); // No raw script tags
+    }
+
+    #[test]
+    fn route_404_escapes_all_html_special_chars() {
+        let special_path = "/test&\"'<>\\";
+        let (status, body) = route(special_path);
+        assert_eq!(status, "404 Not Found");
+        // All special characters should be escaped
+        assert!(body.contains("&amp;"));
+        assert!(body.contains("&lt;"));
+        assert!(body.contains("&gt;"));
+        assert!(body.contains("&quot;"));
+        assert!(body.contains("&#x27;"));
+    }
+
+    // ==========================================================================
+    // Favicon Tests
+    // ==========================================================================
+
+    #[test]
+    fn favicon_ico_has_valid_icon_directory_and_dimensions() {
+        let ico = favicon_ico();
+        // ICONDIR: reserved=0, type=1 (icon), count=1.
+        assert_eq!(&ico[0..6], &[0u8, 0, 1, 0, 1, 0]);
+        assert_eq!(ico[6], 16); // width
+        assert_eq!(ico[7], 16); // height
+        assert_eq!(u16::from_le_bytes([ico[12], ico[13]]), 32); // bit count
+        let offset = u32::from_le_bytes(ico[18..22].try_into().unwrap()) as usize;
+        assert_eq!(offset, 22); // 6-byte directory + 16-byte entry
+        assert_eq!(
+            u32::from_le_bytes(ico[offset..offset + 4].try_into().unwrap()),
+            40
+        );
+        // header(40) + 16x16 BGRA pixels + 16x4 AND mask
+        assert_eq!(ico.len(), offset + 40 + 16 * 16 * 4 + 64);
+    }
+
+    #[test]
+    fn favicon_response_head_matches_generated_body() {
+        let resp = favicon_response();
+        let split = resp
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("favicon response missing header terminator");
+        let head = String::from_utf8_lossy(&resp[..split]).into_owned();
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"));
+        assert!(head.contains("Content-Type: image/x-icon"));
+        assert!(head.contains(&format!("Content-Length: {}", favicon_ico().len())));
+        assert_eq!(&resp[split + 4..], favicon_ico().as_slice());
+    }
+
+    #[test]
+    fn integration_server_serves_favicon_without_404() {
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server_handle = thread::spawn(move || {
+            if let Some(Ok(stream)) = listener.incoming().next() {
+                handle_client(stream);
+            }
+        });
+
+        thread::sleep(std::time::Duration::from_millis(50));
+
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream
+            .write_all(b"GET /favicon.ico HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        stream.flush().unwrap();
+
+        let mut response = Vec::new();
+        stream.read_to_end(&mut response).unwrap();
+
+        let head_end = response
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("favicon response missing header terminator");
+        let head = String::from_utf8_lossy(&response[..head_end]).into_owned();
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"));
+        assert!(head.contains("Content-Type: image/x-icon"));
+
+        server_handle.join().unwrap();
+    }
+
+    // ==========================================================================
+    // Touch Target Tests
+    // ==========================================================================
+
+    #[test]
+    fn interactive_elements_declare_44px_touch_target_minimums() {
+        // Skip link, theme toggle, nav links, and contact links must each
+        // enforce the 44x44px minimum tap size (skip link, #theme-toggle,
+        // nav a, address a).
+        assert_eq!(PAGE.matches("min-width: 44px").count(), 4);
+        assert_eq!(PAGE.matches("min-height: 44px").count(), 4);
+        assert!(PAGE.contains("display: inline-flex"));
+    }
+
+    #[test]
+    fn page_declares_favicon_link_in_head() {
+        let head_start = PAGE.find("<head>").expect("page missing <head>");
+        let head_end = PAGE.find("</head>").expect("page missing </head>");
+        let head = &PAGE[head_start..head_end];
+        assert!(
+            head.contains("<link rel=\"icon\" href=\"/favicon.ico\" type=\"image/x-icon\">"),
+            "head missing favicon link"
+        );
+    }
+
+    // ==========================================================================
+    // HTML Escaping Tests
+    // ==========================================================================
+
+    #[test]
+    fn escape_html_escapes_ampersand() {
+        assert_eq!(escape_html("foo & bar"), "foo &amp; bar");
+    }
+
+    #[test]
+    fn escape_html_escapes_less_than() {
+        assert_eq!(escape_html("<div>"), "&lt;div&gt;");
+    }
+
+    #[test]
+    fn escape_html_escapes_greater_than() {
+        assert_eq!(escape_html("a > b"), "a &gt; b");
+    }
+
+    #[test]
+    fn escape_html_escapes_double_quote() {
+        assert_eq!(escape_html(r#"say "hello""#), "say &quot;hello&quot;");
+    }
+
+    #[test]
+    fn escape_html_escapes_single_quote() {
+        assert_eq!(escape_html("it's"), "it&#x27;s");
+    }
+
+    #[test]
+    fn escape_html_escapes_all_special_chars_together() {
+        let input = r#"<script>alert("XSS & stuff")</script>"#;
+        let escaped = escape_html(input);
+        assert!(escaped.contains("&lt;"));
+        assert!(escaped.contains("&gt;"));
+        assert!(escaped.contains("&quot;"));
+        assert!(escaped.contains("&amp;"));
+        assert!(!escaped.contains("<script>"));
+        assert!(!escaped.contains("</script>"));
+    }
+
+    #[test]
+    fn escape_html_handles_empty_string() {
+        assert_eq!(escape_html(""), "");
+    }
+
+    #[test]
+    fn escape_html_handles_plain_text() {
+        assert_eq!(escape_html("hello world"), "hello world");
+    }
+
+    #[test]
+    fn escape_html_handles_unicode() {
+        assert_eq!(escape_html("héllo wörld"), "héllo wörld");
+        assert_eq!(escape_html("日本語"), "日本語");
+    }
+
+    // ==========================================================================
+    // Response Format Tests
+    // ==========================================================================
+
+    #[test]
+    fn response_format_includes_http_version() {
+        let resp = response("200 OK", "test");
+        assert!(resp.starts_with("HTTP/1.1 200 OK\r\n"));
+    }
+
+    #[test]
+    fn response_format_includes_content_type() {
+        let resp = response("200 OK", "test");
+        assert!(resp.contains("Content-Type: text/html; charset=utf-8"));
+    }
+
+    #[test]
+    fn response_format_includes_content_length() {
+        let body = "test body";
+        let resp = response("200 OK", body);
+        assert!(resp.contains(&format!("Content-Length: {}", body.len())));
+    }
+
+    #[test]
+    fn response_format_includes_connection_close() {
+        let resp = response("200 OK", "test");
+        assert!(resp.contains("Connection: close"));
+    }
+
+    #[test]
+    fn response_format_has_crlf_separators() {
+        let resp = response("200 OK", "body");
+        assert!(resp.contains("\r\n\r\n"));
+        assert!(resp.ends_with("\r\n\r\nbody"));
+    }
+
+    #[test]
+    fn response_format_handles_404_status() {
+        let resp = response("404 Not Found", "<h1>Not Found</h1>");
+        assert!(resp.starts_with("HTTP/1.1 404 Not Found\r\n"));
+        assert!(resp.contains("<h1>Not Found</h1>"));
+    }
+
+    #[test]
+    fn response_format_handles_empty_body() {
+        let resp = response("204 No Content", "");
+        assert!(resp.starts_with("HTTP/1.1 204 No Content\r\n"));
+        assert!(resp.contains("Content-Length: 0"));
+    }
+
+    #[test]
+    fn response_format_handles_unicode_body() {
+        let body = "héllo 世界";
+        let resp = response("200 OK", body);
+        assert!(resp.contains(&format!("Content-Length: {}", body.len())));
+        assert!(resp.ends_with(&format!("\r\n\r\n{}", body)));
+    }
+
+    // ==========================================================================
+    // Integration Tests (Server Lifecycle)
+    // ==========================================================================
+
+    #[test]
+    fn integration_server_serves_root_page() {
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server_handle = thread::spawn(move || {
+            if let Some(Ok(stream)) = listener.incoming().next() {
+                handle_client(stream);
+            }
+        });
+
+        thread::sleep(std::time::Duration::from_millis(50));
+
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream
+            .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        stream.flush().unwrap();
+
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+
+        assert!(response.starts_with("HTTP/1.1 200 OK"));
+        assert!(response.contains("Jay Kumar Patil"));
+        assert!(response.contains("<h1>"));
+
+        server_handle.join().unwrap();
+    }
+
+    #[test]
+    fn integration_server_returns_404_for_unknown_path() {
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server_handle = thread::spawn(move || {
+            if let Some(Ok(stream)) = listener.incoming().next() {
+                handle_client(stream);
+            }
+        });
+
+        thread::sleep(std::time::Duration::from_millis(50));
+
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream
+            .write_all(b"GET /unknown HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        stream.flush().unwrap();
+
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+
+        assert!(response.starts_with("HTTP/1.1 404 Not Found"));
+        assert!(response.contains("404"));
+        assert!(response.contains("Page Not Found"));
+
+        server_handle.join().unwrap();
+    }
+
+    #[test]
+    fn integration_server_serves_health_endpoint() {
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server_handle = thread::spawn(move || {
+            if let Some(Ok(stream)) = listener.incoming().next() {
+                handle_client(stream);
+            }
+        });
+
+        thread::sleep(std::time::Duration::from_millis(50));
+
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream
+            .write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        stream.flush().unwrap();
+
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+
+        assert!(response.starts_with("HTTP/1.1 200 OK"));
+        assert!(response.ends_with("\r\n\r\nOK"));
+
+        server_handle.join().unwrap();
+    }
+
+    #[test]
+    fn integration_server_handles_multiple_concurrent_requests() {
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let request_count = Arc::new(AtomicUsize::new(0));
+        let count_clone = request_count.clone();
+
+        let server_handle = thread::spawn(move || {
+            for stream in listener.incoming().take(3) {
+                if let Ok(stream) = stream {
+                    count_clone.fetch_add(1, Ordering::SeqCst);
+                    handle_client(stream);
+                }
+            }
+        });
+
+        thread::sleep(std::time::Duration::from_millis(50));
+
+        let mut handles = vec![];
+        for _ in 0..3 {
+            let addr_clone = addr;
+            let handle = thread::spawn(move || {
+                let mut stream = TcpStream::connect(addr_clone).unwrap();
+                stream
+                    .write_all(format!("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes())
+                    .unwrap();
+                stream.flush().unwrap();
+                let mut response = String::new();
+                stream.read_to_string(&mut response).unwrap();
+                response
+            });
+            handles.push(handle);
+        }
+
+        for handle in handles {
+            let response = handle.join().unwrap();
+            assert!(response.contains("200 OK"));
+        }
+
+        thread::sleep(std::time::Duration::from_millis(100));
+        assert!(request_count.load(Ordering::SeqCst) >= 3);
+
+        server_handle.join().unwrap();
     }
 }
