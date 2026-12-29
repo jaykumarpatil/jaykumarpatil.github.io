@@ -7,6 +7,35 @@ const PAGE: &str = r##"<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Portfolio of Jay Kumar Patil, a platform/software engineer building reliable, human-friendly distributed systems and developer tooling.">
+<meta name="robots" content="index, follow">
+<meta name="author" content="Jay Kumar Patil">
+<link rel="canonical" href="https://example.com/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Jay Kumar Patil — Portfolio">
+<meta property="og:description" content="Platform / Software Engineer — building reliable, human-friendly systems.">
+<meta property="og:url" content="https://example.com/">
+<meta property="og:site_name" content="Jay Kumar Patil — Portfolio">
+<meta property="og:image" content="https://example.com/og-image.png">
+<meta property="og:image:alt" content="Portrait of Jay Kumar Patil">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Jay Kumar Patil — Portfolio">
+<meta name="twitter:description" content="Platform / Software Engineer — building reliable, human-friendly systems.">
+<meta name="twitter:image" content="https://example.com/og-image.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Person",
+  "name": "Jay Kumar Patil",
+  "url": "https://example.com/",
+  "jobTitle": "Platform / Software Engineer",
+  "description": "Designs and builds distributed systems and developer tooling, with a focus on accessibility, performance, and clean architecture.",
+  "sameAs": ["https://github.com/example"],
+  "email": "mailto:jay@example.com",
+  "knowsAbout": ["Rust", "Go", "Kubernetes", "PostgreSQL", "gRPC", "Observability"]
+}
+</script>
 <script>
 (function () {
   try {
@@ -398,6 +427,81 @@ mod tests {
     fn page_defines_explicit_theme_overrides() {
         assert!(PAGE.contains(":root[data-theme=\"light\"]"));
         assert!(PAGE.contains(":root[data-theme=\"dark\"]"));
+    }
+
+    #[test]
+    fn page_has_seo_meta_tags() {
+        for needle in [
+            "<meta name=\"description\" content=\"Portfolio of Jay Kumar Patil",
+            "<meta name=\"robots\" content=\"index, follow\">",
+            "<meta name=\"author\" content=\"Jay Kumar Patil\">",
+            "<link rel=\"canonical\" href=\"https://example.com/\">",
+        ] {
+            assert!(PAGE.contains(needle), "page missing {needle}");
+        }
+    }
+
+    #[test]
+    fn page_has_open_graph_meta_tags() {
+        for needle in [
+            "<meta property=\"og:type\" content=\"website\">",
+            "<meta property=\"og:title\" content=\"Jay Kumar Patil — Portfolio\">",
+            "<meta property=\"og:description\" content=",
+            "<meta property=\"og:url\" content=\"https://example.com/\">",
+            "<meta property=\"og:site_name\" content=",
+            "<meta property=\"og:image\" content=\"https://example.com/og-image.png\">",
+            "<meta property=\"og:image:alt\" content=",
+            "<meta property=\"og:locale\" content=\"en_US\">",
+        ] {
+            assert!(PAGE.contains(needle), "page missing {needle}");
+        }
+    }
+
+    #[test]
+    fn page_has_twitter_card_meta_tags() {
+        for needle in [
+            "<meta name=\"twitter:card\" content=\"summary_large_image\">",
+            "<meta name=\"twitter:title\" content=",
+            "<meta name=\"twitter:description\" content=",
+            "<meta name=\"twitter:image\" content=\"https://example.com/og-image.png\">",
+        ] {
+            assert!(PAGE.contains(needle), "page missing {needle}");
+        }
+    }
+
+    #[test]
+    fn page_has_json_ld_person_structured_data() {
+        let start = PAGE
+            .find("<script type=\"application/ld+json\">")
+            .expect("page missing JSON-LD block");
+        let end = PAGE.find("</script>").expect("page missing JSON-LD close");
+        let json = &PAGE[start..end];
+        for needle in [
+            "\"@context\": \"https://schema.org\"",
+            "\"@type\": \"Person\"",
+            "\"name\": \"Jay Kumar Patil\"",
+            "\"jobTitle\": \"Platform / Software Engineer\"",
+            "\"sameAs\": [\"https://github.com/example\"]",
+            "\"knowsAbout\":",
+        ] {
+            assert!(json.contains(needle), "JSON-LD missing {needle}");
+        }
+    }
+
+    #[test]
+    fn seo_meta_tags_live_in_head() {
+        let head_start = PAGE.find("<head>").expect("page missing <head>");
+        let head_end = PAGE.find("</head>").expect("page missing </head>");
+        let head = &PAGE[head_start..head_end];
+        assert!(head.contains("og:title"), "og:title must be in <head>");
+        assert!(
+            head.contains("twitter:card"),
+            "twitter:card must be in <head>"
+        );
+        assert!(
+            head.contains("application/ld+json"),
+            "JSON-LD must be in <head>"
+        );
     }
 
     #[test]
