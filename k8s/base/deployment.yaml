@@ -6,6 +6,8 @@ metadata:
     app: portfolio
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: portfolio
@@ -20,10 +22,43 @@ spec:
           command:
             - sh
             - -c
-            - "if [ -x /app/portfolio ]; then exec /app/portfolio; else python3 -m http.server 3000; fi"
+            - |
+              set -e
+              BRANCH="${PORTFOLIO_ENV:-dev}"
+              REPO="https://github.com/jaykumarpatil/jaykumarpatil.github.io.git"
+              SRC="/app/src"
+              PID=""
+              CUR_SHA=""
+              while true; do
+                NEW_SHA=$(git ls-remote "$REPO" "refs/heads/${BRANCH}" 2>/dev/null | awk '{print $1}' || true)
+                if [ -n "$NEW_SHA" ] && [ "$NEW_SHA" != "$CUR_SHA" ]; then
+                  echo "[deploy:${BRANCH}] updating ${CUR_SHA:-none} -> ${NEW_SHA}"
+                  if [ ! -d "$SRC/.git" ]; then
+                    rm -rf "$SRC" && git clone --depth 1 --branch "$BRANCH" "$REPO" "$SRC"
+                  else
+                    git -C "$SRC" fetch --depth 1 origin "$BRANCH" && git -C "$SRC" reset --hard FETCH_HEAD
+                  fi
+                  if (cd "$SRC" && cargo build --release); then
+                    [ -n "$PID" ] && kill "$PID" 2>/dev/null || true
+                    cp "$SRC/target/release/portfolio" /app/portfolio.new
+                    chmod +x /app/portfolio.new
+                    mv -f /app/portfolio.new /app/portfolio
+                    /app/portfolio &
+                    PID=$!
+                    CUR_SHA="$NEW_SHA"
+                    echo "[deploy:${BRANCH}] serving ${CUR_SHA} on :${PORT:-3000} (pid=${PID})"
+                  fi
+                elif [ -z "$PID" ] && [ -x /app/portfolio ]; then
+                  /app/portfolio &
+                  PID=$!
+                fi
+                sleep 30
+              done
           env:
             - name: PORT
               value: "3000"
+            - name: BIND_ADDR
+              value: "0.0.0.0:3000"
           ports:
             - containerPort: 3000
           volumeMounts:
@@ -32,7 +67,7 @@ spec:
           readinessProbe:
             tcpSocket:
               port: 3000
-            initialDelaySeconds: 2
+            initialDelaySeconds: 5
             periodSeconds: 5
       volumes:
         - name: app-bin
