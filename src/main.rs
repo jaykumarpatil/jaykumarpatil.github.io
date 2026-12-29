@@ -47,13 +47,55 @@ const PAGE: &str = r##"<!DOCTYPE html>
   header { border-bottom: 2px solid var(--accent); }
   h1 { font-size: 2rem; margin: 0 0 0.25rem; }
   p.tagline { color: var(--muted); margin: 0; }
+  nav ul {
+    list-style: none;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+  }
+  nav a { text-decoration: none; font-weight: 600; }
+  nav a:hover { text-decoration: underline; }
   section { margin: 2rem 0; }
+  .grid {
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: 1fr;
+  }
+  @media (min-width: 40rem) {
+    .grid { grid-template-columns: repeat(2, 1fr); }
+  }
   .card {
     background: var(--card);
     border-radius: 0.5rem;
     padding: 1rem 1.25rem;
-    margin: 0.75rem 0;
+    margin: 0;
   }
+  .card h3 { margin-top: 0; }
+  .timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  .timeline .card { display: flex; flex-direction: column; gap: 0.25rem; }
+  .timeline .role { color: var(--muted); font-size: 0.9rem; margin: 0; }
+  ul.chips {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  ul.chips li {
+    background: var(--card);
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.9rem;
+  }
+  address { font-style: normal; }
   a { color: var(--accent); }
   a:focus-visible, button:focus-visible {
     outline: 3px solid var(--accent);
@@ -67,23 +109,67 @@ const PAGE: &str = r##"<!DOCTYPE html>
 <header>
   <h1>Jay Kumar Patil</h1>
   <p class="tagline">Platform / Software Engineer — building reliable, human-friendly systems.</p>
+  <nav aria-label="Portfolio sections">
+    <ul>
+      <li><a href="#about">About</a></li>
+      <li><a href="#projects">Projects</a></li>
+      <li><a href="#experience">Experience</a></li>
+      <li><a href="#skills">Skills</a></li>
+      <li><a href="#contact">Contact</a></li>
+    </ul>
+  </nav>
 </header>
 <main id="main-content">
-  <section aria-labelledby="about-heading">
+  <section id="about" aria-labelledby="about-heading">
     <h2 id="about-heading">About</h2>
     <p>I design and build distributed systems and developer tooling, with a focus on
        accessibility, performance, and clean architecture.</p>
   </section>
-  <section aria-labelledby="work-heading">
-    <h2 id="work-heading">Selected Work</h2>
-    <article class="card">
-      <h3>Rust std HTTP portfolio server</h3>
-      <p>A zero-dependency Rust web server serving semantic, accessible HTML.</p>
-    </article>
-    <article class="card">
-      <h3>Kubernetes deployment pipeline</h3>
-      <p>Declarative dev/stage/prod environments with automated gates.</p>
-    </article>
+  <section id="projects" aria-labelledby="projects-heading">
+    <h2 id="projects-heading">Projects</h2>
+    <div class="grid">
+      <article class="card">
+        <h3>Rust std HTTP portfolio server</h3>
+        <p>A zero-dependency Rust web server serving semantic, accessible HTML.</p>
+      </article>
+      <article class="card">
+        <h3>Kubernetes deployment pipeline</h3>
+        <p>Declarative dev/stage/prod environments with automated gates.</p>
+      </article>
+    </div>
+  </section>
+  <section id="experience" aria-labelledby="experience-heading">
+    <h2 id="experience-heading">Experience</h2>
+    <div class="timeline">
+      <article class="card">
+        <h3>Platform Engineer</h3>
+        <p class="role">2023 — present</p>
+        <p>Building developer platforms, CI/CD automation, and observability tooling.</p>
+      </article>
+      <article class="card">
+        <h3>Software Engineer</h3>
+        <p class="role">2020 — 2023</p>
+        <p>Designed and operated distributed backend services with strict SLOs.</p>
+      </article>
+    </div>
+  </section>
+  <section id="skills" aria-labelledby="skills-heading">
+    <h2 id="skills-heading">Skills</h2>
+    <ul class="chips" aria-label="Technical skills">
+      <li>Rust</li>
+      <li>Go</li>
+      <li>Kubernetes</li>
+      <li>PostgreSQL</li>
+      <li>gRPC</li>
+      <li>Observability</li>
+    </ul>
+  </section>
+  <section id="contact" aria-labelledby="contact-heading">
+    <h2 id="contact-heading">Contact</h2>
+    <address>
+      <p>Email: <a href="mailto:jay@example.com">jay@example.com</a></p>
+      <p>GitHub: <a href="https://github.com/example" rel="me">github.com/example</a></p>
+    </address>
   </section>
 </main>
 <footer>
@@ -161,5 +247,37 @@ mod tests {
         ] {
             assert!(PAGE.contains(needle), "page missing {needle}");
         }
+    }
+
+    #[test]
+    fn page_has_all_portfolio_sections() {
+        for id in ["about", "projects", "experience", "skills", "contact"] {
+            assert!(
+                PAGE.contains(&format!("id=\"{id}\"")),
+                "page missing section #{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn page_has_accessible_navigation() {
+        assert!(PAGE.contains("<nav aria-label=\"Portfolio sections\">"));
+        for href in [
+            "href=\"#about\"",
+            "href=\"#projects\"",
+            "href=\"#experience\"",
+            "href=\"#skills\"",
+            "href=\"#contact\"",
+        ] {
+            assert!(PAGE.contains(href), "nav missing {href}");
+        }
+    }
+
+    #[test]
+    fn page_uses_responsive_grid_and_flexbox() {
+        assert!(PAGE.contains("display: grid"));
+        assert!(PAGE.contains("grid-template-columns"));
+        assert!(PAGE.contains("display: flex"));
+        assert!(PAGE.contains("@media (min-width: 40rem)"));
     }
 }

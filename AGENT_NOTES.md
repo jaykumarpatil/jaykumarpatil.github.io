@@ -9,9 +9,9 @@
 
 ## Completed
 - Bootstrap zero-dependency Rust HTTP portfolio server (`src/main.rs`) with semantic HTML (`<header>`, `<main>`, `<footer>`), dark/light `prefers-color-scheme` tokens, and unit tests.
+- Added structured portfolio sections (About, Projects, Experience, Skills, Contact) with responsive CSS Grid/Flexbox layout and an accessible `<nav>` with anchor links; covered by new unit tests.
 
 ## Prioritized Backlog
-1. Add structured portfolio sections (Projects, Experience, Skills, About, Contact) with responsive CSS Grid/Flexbox and accessible navigation.
 2. Add keyboard focus-visible states, skip-to-content link, and ARIA landmarks/labels verified with Playwright.
 3. Add theme toggle persistence (`localStorage` + FOUC-free inline script) and `aria-pressed` state.
 4. Add unit/integration tests for all HTTP routes, status codes, and HTML escaping.
