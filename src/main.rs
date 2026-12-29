@@ -105,8 +105,8 @@ const PAGE: &str = r##"<!DOCTYPE html>
 </style>
 </head>
 <body>
-<a class="skip-link" href="#main-content">Skip to main content</a>
-<header>
+<a class="skip-link" href="#main-content" aria-label="Skip to main content">Skip to main content</a>
+<header role="banner">
   <h1>Jay Kumar Patil</h1>
   <p class="tagline">Platform / Software Engineer — building reliable, human-friendly systems.</p>
   <nav aria-label="Portfolio sections">
@@ -119,7 +119,7 @@ const PAGE: &str = r##"<!DOCTYPE html>
     </ul>
   </nav>
 </header>
-<main id="main-content">
+<main id="main-content" role="main">
   <section id="about" aria-labelledby="about-heading">
     <h2 id="about-heading">About</h2>
     <p>I design and build distributed systems and developer tooling, with a focus on
@@ -140,13 +140,13 @@ const PAGE: &str = r##"<!DOCTYPE html>
   </section>
   <section id="experience" aria-labelledby="experience-heading">
     <h2 id="experience-heading">Experience</h2>
-    <div class="timeline">
-      <article class="card">
+    <div class="timeline" role="list" aria-label="Work experience timeline">
+      <article class="card" role="listitem">
         <h3>Platform Engineer</h3>
         <p class="role">2023 — present</p>
         <p>Building developer platforms, CI/CD automation, and observability tooling.</p>
       </article>
-      <article class="card">
+      <article class="card" role="listitem">
         <h3>Software Engineer</h3>
         <p class="role">2020 — 2023</p>
         <p>Designed and operated distributed backend services with strict SLOs.</p>
@@ -172,7 +172,7 @@ const PAGE: &str = r##"<!DOCTYPE html>
     </address>
   </section>
 </main>
-<footer>
+<footer role="contentinfo">
   <p>&copy; 2026 Jay Kumar Patil — served from a zero-dependency Rust binary.</p>
 </footer>
 </body>
@@ -238,12 +238,41 @@ mod tests {
     #[test]
     fn page_is_semantic_and_accessible() {
         for needle in [
-            "<header>",
-            "<main id=\"main-content\">",
-            "<footer>",
+            "<header role=\"banner\">",
+            "<main id=\"main-content\" role=\"main\">",
+            "<footer role=\"contentinfo\">",
             "skip-link",
             "prefers-color-scheme: dark",
             "aria-labelledby",
+        ] {
+            assert!(PAGE.contains(needle), "page missing {needle}");
+        }
+    }
+
+    #[test]
+    fn page_has_keyboard_focus_visible_states() {
+        assert!(PAGE.contains("a:focus-visible, button:focus-visible"));
+        assert!(PAGE.contains("outline: 3px solid var(--accent)"));
+        assert!(PAGE.contains("outline-offset: 2px"));
+    }
+
+    #[test]
+    fn page_has_skip_to_content_link() {
+        assert!(PAGE.contains("<a class=\"skip-link\" href=\"#main-content\""));
+        assert!(PAGE.contains("Skip to main content"));
+        assert!(PAGE.contains("a.skip-link:focus { left: 0; }"));
+    }
+
+    #[test]
+    fn page_has_aria_landmarks_and_labels() {
+        for needle in [
+            "role=\"banner\"",
+            "role=\"main\"",
+            "role=\"contentinfo\"",
+            "<nav aria-label=\"Portfolio sections\">",
+            "aria-label=\"Technical skills\"",
+            "aria-label=\"Work experience timeline\"",
+            "role=\"listitem\"",
         ] {
             assert!(PAGE.contains(needle), "page missing {needle}");
         }
