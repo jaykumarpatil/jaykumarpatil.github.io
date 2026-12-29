@@ -15,6 +15,7 @@
 - Added SEO & OpenGraph metadata: `<meta name="description">`, robots/author tags, canonical URL, full OpenGraph set (og:type/title/description/url/site_name/image/image:alt/locale), Twitter Card tags (summary_large_image), and JSON-LD `Person` structured data (schema.org) in `<head>`; covered by 5 new unit tests (17 total passing).
 - Added theme toggle persistence: FOUC-free inline `<head>` bootstrap script applies stored `localStorage` theme before first paint, explicit `:root[data-theme="light"|"dark"]` token overrides, and a header toggle button with synced `aria-pressed` state (4 new unit tests; 12 total passing).
 
+- Added modern design tokens & micro-interactions: CSS custom-property token layer (spacing scale `--space-1..6`, radii, elevation shadows `--shadow-1/2`, motion durations `--motion-fast/base`, `--ease-out` easing), components (cards, chips, theme toggle) now consume tokens instead of hardcoded values, hover lift (`translateY(-2px)` + shadow) on cards/chips, active press scale on the toggle, and a `prefers-reduced-motion: reduce` guard disabling all transitions/animations (4 new unit tests; 25 total passing).
 - Added WCAG contrast-ratio verification: pure-Rust `relative_luminance`/`contrast_ratio` helpers, unit tests enforcing WCAG AA (>=4.5:1) for all fg/bg text pairs in both light and dark themes (incl. toggle hover inversion), a guard test keeping mirrored tokens in sync with served CSS, and a startup self-check that logs per-theme contrast ratios (16 tests total passing).
 
 ## Prioritized Backlog

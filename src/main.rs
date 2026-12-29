@@ -78,18 +78,43 @@ const PAGE: &str = r##"<!DOCTYPE html>
     --muted: #a0a0b8;
     --card: #1e1e2c;
   }
+  :root {
+    /* Design tokens: spacing scale, radii, elevation, motion. */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-6: 1.5rem;
+    --radius-sm: 0.5rem;
+    --radius-pill: 999px;
+    --shadow-1: 0 1px 3px rgb(0 0 0 / 0.12);
+    --shadow-2: 0 4px 12px rgb(0 0 0 / 0.18);
+    --motion-fast: 120ms;
+    --motion-base: 200ms;
+    --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
   #theme-toggle {
-    margin-top: 0.75rem;
+    margin-top: var(--space-3);
     background: var(--card);
     color: var(--fg);
     border: 1px solid var(--accent);
-    border-radius: 999px;
-    padding: 0.35rem 1rem;
+    border-radius: var(--radius-pill);
+    padding: 0.35rem var(--space-4);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out),
+      transform var(--motion-fast) var(--ease-out),
+      box-shadow var(--motion-base) var(--ease-out);
   }
-  #theme-toggle:hover { background: var(--accent); color: var(--bg); }
+  #theme-toggle:hover {
+    background: var(--accent);
+    color: var(--bg);
+    box-shadow: var(--shadow-1);
+  }
+  #theme-toggle:active { transform: scale(0.97); }
   * { box-sizing: border-box; }
   body {
     margin: 0;
@@ -133,9 +158,16 @@ const PAGE: &str = r##"<!DOCTYPE html>
   }
   .card {
     background: var(--card);
-    border-radius: 0.5rem;
-    padding: 1rem 1.25rem;
+    border-radius: var(--radius-sm);
+    padding: var(--space-4) 1.25rem;
     margin: 0;
+    transition:
+      transform var(--motion-base) var(--ease-out),
+      box-shadow var(--motion-base) var(--ease-out);
+  }
+  .card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-2);
   }
   .card h3 { margin-top: 0; }
   .timeline {
@@ -156,9 +188,16 @@ const PAGE: &str = r##"<!DOCTYPE html>
   ul.chips li {
     background: var(--card);
     border: 1px solid var(--accent);
-    border-radius: 999px;
-    padding: 0.25rem 0.75rem;
+    border-radius: var(--radius-pill);
+    padding: var(--space-1) var(--space-3);
     font-size: 0.9rem;
+    transition:
+      transform var(--motion-fast) var(--ease-out),
+      box-shadow var(--motion-fast) var(--ease-out);
+  }
+  ul.chips li:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-1);
   }
   address { font-style: normal; }
   a { color: var(--accent); }
@@ -167,6 +206,14 @@ const PAGE: &str = r##"<!DOCTYPE html>
     outline-offset: 2px;
   }
   footer { border-top: 1px solid var(--muted); font-size: 0.9rem; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      scroll-behavior: auto !important;
+    }
+  }
 </style>
 </head>
 <body>
@@ -614,6 +661,51 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn page_defines_modern_design_tokens() {
+        for token in [
+            "--space-1",
+            "--space-2",
+            "--space-3",
+            "--space-4",
+            "--space-6",
+            "--radius-sm",
+            "--radius-pill",
+            "--shadow-1",
+            "--shadow-2",
+            "--motion-fast",
+            "--motion-base",
+            "--ease-out",
+        ] {
+            assert!(PAGE.contains(token), "PAGE missing design token {token}");
+        }
+    }
+
+    #[test]
+    fn components_consume_design_tokens() {
+        // Tokens must actually be consumed, not just declared.
+        assert!(PAGE.contains("border-radius: var(--radius-pill)"));
+        assert!(PAGE.contains("border-radius: var(--radius-sm)"));
+        assert!(PAGE.contains("box-shadow: var(--shadow-2)"));
+        assert!(PAGE.contains("var(--motion-base) var(--ease-out)"));
+    }
+
+    #[test]
+    fn cards_and_chips_have_hover_micro_interactions() {
+        assert!(PAGE.contains(".card:hover"));
+        assert!(PAGE.contains("transform: translateY(-2px)"));
+        assert!(PAGE.contains("ul.chips li:hover"));
+        assert!(PAGE.contains("#theme-toggle:active"));
+        assert!(PAGE.contains("transform: scale(0.97)"));
+    }
+
+    #[test]
+    fn reduced_motion_preference_disables_animations() {
+        assert!(PAGE.contains("@media (prefers-reduced-motion: reduce)"));
+        assert!(PAGE.contains("transition-duration: 0.01ms !important"));
+        assert!(PAGE.contains("animation-duration: 0.01ms !important"));
     }
 
     #[test]
