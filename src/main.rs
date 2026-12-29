@@ -269,6 +269,70 @@ const PAGE: &str = r##"<!DOCTYPE html>
 </html>
 "##;
 
+/// Parses a WCAG relative luminance for a `#rrggbb` hex color.
+///
+/// Implements the sRGB relative-luminance formula from the WCAG 2.x
+/// contrast algorithm: each 8-bit channel is normalized to [0, 1],
+/// inverse-companded with the sRGB transfer function, then combined
+/// with the standard luma weights.
+#[cfg(test)]
+fn relative_luminance(hex: &str) -> f64 {
+    let hex = hex.trim_start_matches('#');
+    assert_eq!(hex.len(), 6, "expected a 6-digit hex color, got {hex:?}");
+    let channel = |i: usize| {
+        let v = u8::from_str_radix(&hex[i..i + 2], 16).expect("valid hex digit pair");
+        let c = f64::from(v) / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4)
+}
+
+/// Computes the WCAG contrast ratio between two `#rrggbb` colors.
+///
+/// Returns a value in the range 1.0 (identical colors) to 21.0
+/// (black on white), per the WCAG 2.x definition:
+/// `(L_lighter + 0.05) / (L_darker + 0.05)`.
+#[cfg(test)]
+fn contrast_ratio(fg: &str, bg: &str) -> f64 {
+    let (l_fg, l_bg) = (relative_luminance(fg), relative_luminance(bg));
+    let (lighter, darker) = if l_fg >= l_bg {
+        (l_fg, l_bg)
+    } else {
+        (l_bg, l_fg)
+    };
+    (lighter + 0.05) / (darker + 0.05)
+}
+
+/// Extracts the CSS custom-property color tokens declared inside the
+/// first `:root { ... }` block of the embedded page, e.g. `--bg: #ffffff`.
+///
+/// Returns a map of token name (without the leading `--`) to hex value.
+#[cfg(test)]
+fn root_color_tokens(css: &str) -> std::collections::HashMap<String, String> {
+    let start = css.find(":root {").expect("page CSS missing :root block");
+    let rest = &css[start..];
+    let end = rest.find('}').expect("unterminated :root block");
+    let block = &rest[..end];
+    block
+        .lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let (name, value) = line.split_once(':')?;
+            let name = name.trim().strip_prefix("--")?;
+            let value = value.trim().trim_end_matches(';').trim();
+            if value.starts_with('#') {
+                Some((name.to_string(), value.to_string()))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
 fn response(status: &str, body: &str) -> String {
     format!(
         "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -502,6 +566,82 @@ mod tests {
             head.contains("application/ld+json"),
             "JSON-LD must be in <head>"
         );
+    }
+
+    #[test]
+    fn relative_luminance_matches_wcag_reference_values() {
+        // Reference points from the WCAG 2.x contrast specification.
+        assert!((relative_luminance("#000000") - 0.0).abs() < 1e-9);
+        assert!((relative_luminance("#ffffff") - 1.0).abs() < 1e-9);
+        // Mid-gray #808080 has luminance ~0.2159.
+        assert!((relative_luminance("#808080") - 0.21586).abs() < 1e-4);
+    }
+
+    #[test]
+    fn contrast_ratio_matches_wcag_reference_values() {
+        // Black on white must be exactly 21:1.
+        assert!((contrast_ratio("#000000", "#ffffff") - 21.0).abs() < 1e-9);
+        // Identical colors give 1:1, and the ratio is symmetric.
+        assert!((contrast_ratio("#1a1a2e", "#1a1a2e") - 1.0).abs() < 1e-9);
+        let a = contrast_ratio("#0b6e4f", "#ffffff");
+        let b = contrast_ratio("#ffffff", "#0b6e4f");
+        assert!((a - b).abs() < 1e-9);
+    }
+
+    #[test]
+    fn root_color_tokens_parses_page_theme_variables() {
+        let tokens = root_color_tokens(PAGE);
+        for name in ["bg", "fg", "accent", "muted", "card"] {
+            assert!(tokens.contains_key(name), "missing --{name} token");
+        }
+        assert_eq!(tokens.get("bg").map(String::as_str), Some("#ffffff"));
+        assert_eq!(tokens.get("fg").map(String::as_str), Some("#1a1a2e"));
+    }
+
+    #[test]
+    fn light_theme_text_meets_wcag_aa_contrast() {
+        let tokens = root_color_tokens(PAGE);
+        let get = |name: &str| tokens.get(name).cloned().expect("token present");
+        // WCAG AA requires >= 4.5:1 for normal text.
+        for fg in ["fg", "accent", "muted"] {
+            for bg in ["bg", "card"] {
+                let ratio = contrast_ratio(&get(fg), &get(bg));
+                assert!(
+                    ratio >= 4.5,
+                    "light theme --{fg} on --{bg} has contrast {ratio:.2}:1 (< 4.5:1)"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn dark_theme_text_meets_wcag_aa_contrast() {
+        // Reuse the parser on the dark token block by locating the
+        // `prefers-color-scheme: dark` override in the page CSS.
+        let marker = "@media (prefers-color-scheme: dark)";
+        let start = PAGE.find(marker).expect("page missing dark media query");
+        let block = &PAGE[start..];
+        let tokens = root_color_tokens(block);
+        let get = |name: &str| tokens.get(name).cloned().expect("token present");
+        for fg in ["fg", "accent", "muted"] {
+            for bg in ["bg", "card"] {
+                let ratio = contrast_ratio(&get(fg), &get(bg));
+                assert!(
+                    ratio >= 4.5,
+                    "dark theme --{fg} on --{bg} has contrast {ratio:.2}:1 (< 4.5:1)"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn theme_toggle_hover_state_meets_wcag_aa_contrast() {
+        // The toggle button swaps fg/bg on hover; both themes must keep
+        // >= 4.5:1 for that inverted pairing.
+        let tokens = root_color_tokens(PAGE);
+        let get = |name: &str| tokens.get(name).cloned().expect("token present");
+        assert!(contrast_ratio(&get("bg"), &get("accent")) >= 4.5);
+        assert!(contrast_ratio(&get("accent"), &get("bg")) >= 4.5);
     }
 
     #[test]
