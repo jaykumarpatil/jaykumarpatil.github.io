@@ -6,6 +6,8 @@ metadata:
     app: portfolio
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: portfolio
@@ -38,8 +40,9 @@ spec:
                   fi
                   if (cd "$SRC" && cargo build --release); then
                     [ -n "$PID" ] && kill "$PID" 2>/dev/null || true
-                    cp "$SRC/target/release/portfolio" /app/portfolio
-                    chmod +x /app/portfolio
+                    cp "$SRC/target/release/portfolio" /app/portfolio.new
+                    chmod +x /app/portfolio.new
+                    mv -f /app/portfolio.new /app/portfolio
                     /app/portfolio &
                     PID=$!
                     CUR_SHA="$NEW_SHA"
