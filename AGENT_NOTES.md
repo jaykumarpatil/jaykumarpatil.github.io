@@ -12,6 +12,7 @@
 - Added structured portfolio sections (About, Projects, Experience, Skills, Contact) with responsive CSS Grid/Flexbox layout and an accessible `<nav>` with anchor links; covered by new unit tests.
 - Added explicit ARIA landmark roles (`banner`, `main`, `contentinfo`), labeled skip-to-content link, `role="list"`/`listitem` semantics for the experience timeline, and unit tests asserting focus-visible styles, skip link, and ARIA landmarks/labels (Playwright e2e deferred: no Node/Playwright toolchain in CI image).
 
+- Added SEO & OpenGraph metadata: `<meta name="description">`, robots/author tags, canonical URL, full OpenGraph set (og:type/title/description/url/site_name/image/image:alt/locale), Twitter Card tags (summary_large_image), and JSON-LD `Person` structured data (schema.org) in `<head>`; covered by 5 new unit tests (17 total passing).
 - Added theme toggle persistence: FOUC-free inline `<head>` bootstrap script applies stored `localStorage` theme before first paint, explicit `:root[data-theme="light"|"dark"]` token overrides, and a header toggle button with synced `aria-pressed` state (4 new unit tests; 12 total passing).
 
 ## Prioritized Backlog
