@@ -47,17 +47,66 @@ const PAGE: &str = r##"<!DOCTYPE html>
   header { border-bottom: 2px solid var(--accent); }
   h1 { font-size: 2rem; margin: 0 0 0.25rem; }
   p.tagline { color: var(--muted); margin: 0; }
-  section { margin: 2rem 0; }
+  nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    list-style: none;
+    margin: 1rem 0 0;
+    padding: 0;
+  }
+  nav a { text-decoration: none; font-weight: 600; }
+  nav a:hover { text-decoration: underline; }
+  section { margin: 2rem 0; scroll-margin-top: 1rem; }
+  h2 { border-bottom: 1px solid var(--muted); padding-bottom: 0.25rem; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: 1rem;
+  }
   .card {
     background: var(--card);
     border-radius: 0.5rem;
     padding: 1rem 1.25rem;
+    margin: 0;
+  }
+  .card h3 { margin-top: 0; }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .chips li {
+    background: var(--card);
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.9rem;
+  }
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .timeline li {
+    border-left: 3px solid var(--accent);
+    padding: 0.25rem 0 0.25rem 1rem;
     margin: 0.75rem 0;
   }
+  .timeline .role { font-weight: 600; }
+  .timeline .when { color: var(--muted); font-size: 0.9rem; }
+  address { font-style: normal; }
   a { color: var(--accent); }
   a:focus-visible, button:focus-visible {
     outline: 3px solid var(--accent);
     outline-offset: 2px;
+  }
+  /* Fallback for browsers without :focus-visible support */
+  a:focus, button:focus {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  a:focus:not(:focus-visible), button:focus:not(:focus-visible) {
+    outline: none;
   }
   footer { border-top: 1px solid var(--muted); font-size: 0.9rem; color: var(--muted); }
 </style>
@@ -67,23 +116,70 @@ const PAGE: &str = r##"<!DOCTYPE html>
 <header>
   <h1>Jay Kumar Patil</h1>
   <p class="tagline">Platform / Software Engineer — building reliable, human-friendly systems.</p>
+  <nav aria-label="Portfolio sections">
+    <ul>
+      <li><a href="#about">About</a></li>
+      <li><a href="#projects">Projects</a></li>
+      <li><a href="#experience">Experience</a></li>
+      <li><a href="#skills">Skills</a></li>
+      <li><a href="#contact">Contact</a></li>
+    </ul>
+  </nav>
 </header>
-<main id="main-content">
-  <section aria-labelledby="about-heading">
+<main id="main-content" tabindex="-1">
+  <section id="about" aria-labelledby="about-heading">
     <h2 id="about-heading">About</h2>
     <p>I design and build distributed systems and developer tooling, with a focus on
        accessibility, performance, and clean architecture.</p>
   </section>
-  <section aria-labelledby="work-heading">
-    <h2 id="work-heading">Selected Work</h2>
-    <article class="card">
-      <h3>Rust std HTTP portfolio server</h3>
-      <p>A zero-dependency Rust web server serving semantic, accessible HTML.</p>
-    </article>
-    <article class="card">
-      <h3>Kubernetes deployment pipeline</h3>
-      <p>Declarative dev/stage/prod environments with automated gates.</p>
-    </article>
+  <section id="projects" aria-labelledby="projects-heading">
+    <h2 id="projects-heading">Projects</h2>
+    <div class="grid">
+      <article class="card">
+        <h3>Rust std HTTP portfolio server</h3>
+        <p>A zero-dependency Rust web server serving semantic, accessible HTML.</p>
+      </article>
+      <article class="card">
+        <h3>Kubernetes deployment pipeline</h3>
+        <p>Declarative dev/stage/prod environments with automated gates.</p>
+      </article>
+      <article class="card">
+        <h3>Observability toolkit</h3>
+        <p>Structured logging and metrics dashboards for small teams.</p>
+      </article>
+    </div>
+  </section>
+  <section id="experience" aria-labelledby="experience-heading">
+    <h2 id="experience-heading">Experience</h2>
+    <ol class="timeline">
+      <li>
+        <span class="role">Platform Engineer</span> — <span class="when">2023 &ndash; present</span>
+        <p>Own CI/CD and Kubernetes platforms serving internal product teams.</p>
+      </li>
+      <li>
+        <span class="role">Software Engineer</span> — <span class="when">2020 &ndash; 2023</span>
+        <p>Built backend services and developer tooling for high-traffic APIs.</p>
+      </li>
+    </ol>
+  </section>
+  <section id="skills" aria-labelledby="skills-heading">
+    <h2 id="skills-heading">Skills</h2>
+    <ul class="chips">
+      <li>Rust</li>
+      <li>Go</li>
+      <li>TypeScript</li>
+      <li>Kubernetes</li>
+      <li>PostgreSQL</li>
+      <li>Observability</li>
+    </ul>
+  </section>
+  <section id="contact" aria-labelledby="contact-heading">
+    <h2 id="contact-heading">Contact</h2>
+    <address>
+      <p>Email: <a href="mailto:jay@example.com">jay@example.com</a></p>
+      <p>GitHub: <a href="https://github.com/example" rel="me">github.com/example</a></p>
+      <p>LinkedIn: <a href="https://www.linkedin.com/in/example" rel="me">linkedin.com/in/example</a></p>
+    </address>
   </section>
 </main>
 <footer>
@@ -153,7 +249,7 @@ mod tests {
     fn page_is_semantic_and_accessible() {
         for needle in [
             "<header>",
-            "<main id=\"main-content\">",
+            "<main id=\"main-content\" tabindex=\"-1\">",
             "<footer>",
             "skip-link",
             "prefers-color-scheme: dark",
@@ -161,5 +257,44 @@ mod tests {
         ] {
             assert!(PAGE.contains(needle), "page missing {needle}");
         }
+    }
+
+    #[test]
+    fn page_has_all_portfolio_sections() {
+        for id in ["about", "projects", "experience", "skills", "contact"] {
+            assert!(
+                PAGE.contains(&format!("id=\"{id}\"")),
+                "page missing section #{id}"
+            );
+            assert!(
+                PAGE.contains(&format!("href=\"#{id}\"")),
+                "navigation missing link to #{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn navigation_is_accessible() {
+        assert!(PAGE.contains("<nav aria-label=\"Portfolio sections\">"));
+        assert!(PAGE.contains("scroll-margin-top"));
+    }
+
+    #[test]
+    fn keyboard_focus_states_are_visible() {
+        // Skip link targets the focusable main landmark.
+        assert!(PAGE.contains("<a class=\"skip-link\" href=\"#main-content\">"));
+        assert!(PAGE.contains("<main id=\"main-content\" tabindex=\"-1\">"));
+        // Visible focus indicators with a fallback for older browsers.
+        assert!(PAGE.contains("a:focus-visible, button:focus-visible"));
+        assert!(PAGE.contains("a:focus:not(:focus-visible)"));
+        assert!(PAGE.contains("outline: 3px solid var(--accent)"));
+    }
+
+    #[test]
+    fn layout_uses_responsive_grid_and_flexbox() {
+        assert!(PAGE.contains("display: grid"));
+        assert!(PAGE.contains("repeat(auto-fit, minmax(16rem, 1fr))"));
+        assert!(PAGE.contains("display: flex"));
+        assert!(PAGE.contains("flex-wrap: wrap"));
     }
 }
