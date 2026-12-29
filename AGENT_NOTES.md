@@ -17,6 +17,7 @@
 
 - Added modern design tokens & micro-interactions: CSS custom-property token layer (spacing scale `--space-1..6`, radii, elevation shadows `--shadow-1/2`, motion durations `--motion-fast/base`, `--ease-out` easing), components (cards, chips, theme toggle) now consume tokens instead of hardcoded values, hover lift (`translateY(-2px)` + shadow) on cards/chips, active press scale on the toggle, and a `prefers-reduced-motion: reduce` guard disabling all transitions/animations (4 new unit tests; 25 total passing).
 - Added WCAG contrast-ratio verification: pure-Rust `relative_luminance`/`contrast_ratio` helpers, unit tests enforcing WCAG AA (>=4.5:1) for all fg/bg text pairs in both light and dark themes (incl. toggle hover inversion), a guard test keeping mirrored tokens in sync with served CSS, and a startup self-check that logs per-theme contrast ratios (16 tests total passing).
+- Added comprehensive HTTP routing, status codes, and HTML escaping tests: implemented `route()` function supporting multiple paths (/, /health, /about, /projects, and 404 for unknown routes), `escape_html()` function preventing XSS, and 38 new unit/integration tests covering all routes, status codes (200 OK, 404 Not Found), HTML escaping of special characters, response format validation, and server lifecycle integration tests (54 tests total passing).
 
 ## Prioritized Backlog
 1. Add unit/integration tests for all HTTP routes, status codes, and HTML escaping.
