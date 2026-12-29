@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: portfolio
+  labels:
+    app: portfolio
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: portfolio
+  template:
+    metadata:
+      labels:
+        app: portfolio
+    spec:
+      containers:
+        - name: portfolio
+          image: rust:1.85
+          command:
+            - sh
+            - -c
+            - "if [ -x /app/portfolio ]; then exec /app/portfolio; else python3 -m http.server 3000; fi"
+          env:
+            - name: PORT
+              value: "3000"
+          ports:
+            - containerPort: 3000
+          volumeMounts:
+            - name: app-bin
+              mountPath: /app
+          readinessProbe:
+            tcpSocket:
+              port: 3000
+            initialDelaySeconds: 2
+            periodSeconds: 5
+      volumes:
+        - name: app-bin
+          persistentVolumeClaim:
+            claimName: portfolio-pvc
