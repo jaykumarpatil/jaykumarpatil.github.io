@@ -11,6 +11,7 @@ const PAGE: &str = r##"<!DOCTYPE html>
 <meta name="robots" content="index, follow">
 <meta name="author" content="Jay Kumar Patil">
 <link rel="canonical" href="https://example.com/">
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Jay Kumar Patil — Portfolio">
 <meta property="og:description" content="Platform / Software Engineer — building reliable, human-friendly systems.">
@@ -100,6 +101,8 @@ const PAGE: &str = r##"<!DOCTYPE html>
     border: 1px solid var(--accent);
     border-radius: var(--radius-pill);
     padding: 0.35rem var(--space-4);
+    min-width: 44px;
+    min-height: 44px;
     font: inherit;
     font-weight: 600;
     cursor: pointer;
@@ -130,6 +133,11 @@ const PAGE: &str = r##"<!DOCTYPE html>
     background: var(--accent);
     color: var(--bg);
     padding: 0.5rem 1rem;
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     z-index: 10;
   }
   a.skip-link:focus { left: 0; }
@@ -145,7 +153,17 @@ const PAGE: &str = r##"<!DOCTYPE html>
     flex-wrap: wrap;
     gap: 0.5rem 1.25rem;
   }
-  nav a { text-decoration: none; font-weight: 600; }
+  nav a {
+    text-decoration: none;
+    font-weight: 600;
+    /* Meet the 44x44px minimum touch target size on small screens. */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 var(--space-2);
+  }
   nav a:hover { text-decoration: underline; }
   section { margin: 2rem 0; }
   .grid {
@@ -200,6 +218,15 @@ const PAGE: &str = r##"<!DOCTYPE html>
     box-shadow: var(--shadow-1);
   }
   address { font-style: normal; }
+  address a {
+    /* Meet the 44x44px minimum touch target size on small screens. */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    vertical-align: middle;
+  }
   a { color: var(--accent); }
   a:focus-visible, button:focus-visible {
     outline: 3px solid var(--accent);
@@ -324,6 +351,65 @@ fn response(status: &str, body: &str) -> String {
     )
 }
 
+/// Build a minimal 16x16 32bpp Windows ICO file (a simple accent-dot glyph)
+/// so the browser's implicit `/favicon.ico` request gets a 200 instead of 404.
+fn favicon_ico() -> Vec<u8> {
+    const SIZE: u32 = 16;
+    // Opaque accent green (#4ade80) in BGRA order.
+    let glyph = [0x80u8, 0xdeu8, 0x4au8, 0xffu8];
+    let mut pixels = Vec::with_capacity((SIZE * SIZE * 4) as usize);
+    for y in (0..SIZE).rev() {
+        for x in 0..SIZE {
+            let dx = x as f64 - 7.5;
+            let dy = y as f64 - 7.5;
+            if dx * dx + dy * dy <= 49.0 {
+                pixels.extend_from_slice(&glyph);
+            } else {
+                pixels.extend_from_slice(&[0u8; 4]);
+            }
+        }
+    }
+    // 1bpp AND mask: every row padded to a 32-bit boundary (4 bytes x 16 rows).
+    let bytes_per_row = (((SIZE + 31) / 32) * 4) as usize;
+    let and_mask = vec![0u8; bytes_per_row * SIZE as usize];
+    // BITMAPINFOHEADER: height is doubled (XOR image + AND mask).
+    let mut header = Vec::with_capacity(40);
+    header.extend_from_slice(&40u32.to_le_bytes()); // header size
+    header.extend_from_slice(&SIZE.to_le_bytes()); // width
+    header.extend_from_slice(&(SIZE * 2).to_le_bytes()); // height
+    header.extend_from_slice(&1u16.to_le_bytes()); // planes
+    header.extend_from_slice(&32u16.to_le_bytes()); // bits per pixel
+    header.extend_from_slice(&0u32.to_le_bytes()); // compression
+    header.extend_from_slice(&0u32.to_le_bytes()); // image size (optional)
+    header.extend_from_slice(&0u32.to_le_bytes()); // x pixels per meter
+    header.extend_from_slice(&0u32.to_le_bytes()); // y pixels per meter
+    header.extend_from_slice(&0u32.to_le_bytes()); // colors used
+    header.extend_from_slice(&0u32.to_le_bytes()); // colors important
+    let image_len = header.len() + pixels.len() + and_mask.len();
+    let mut out = Vec::new();
+    out.extend_from_slice(&[0u8, 0, 1, 0, 1, 0]); // ICONDIR: type 1, one image
+    out.extend_from_slice(&[SIZE as u8, SIZE as u8, 0, 0]); // w, h, colors, reserved
+    out.extend_from_slice(&[1, 0, 32, 0]); // planes, bit count
+    out.extend_from_slice(&(image_len as u32).to_le_bytes());
+    out.extend_from_slice(&22u32.to_le_bytes()); // data offset (6 + 16)
+    out.extend_from_slice(&header);
+    out.extend_from_slice(&pixels);
+    out.extend_from_slice(&and_mask);
+    out
+}
+
+/// Full HTTP response for `GET /favicon.ico`: 200 OK with the generated ICO.
+fn favicon_response() -> Vec<u8> {
+    let body = favicon_ico();
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: image/x-icon\r\nContent-Length: {}\r\nCache-Control: public, max-age=86400\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let mut resp = head.into_bytes();
+    resp.extend_from_slice(&body);
+    resp
+}
+
 /// Route the request path to the appropriate response.
 /// Returns (status_code, body) tuple.
 fn route(path: &str) -> (&'static str, String) {
@@ -353,6 +439,7 @@ fn about_page() -> String {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>About — Jay Kumar Patil</title>
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
 <style>body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 0 auto; padding: 1.5rem; }</style>
 </head>
 <body>
@@ -371,6 +458,7 @@ fn projects_page() -> String {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Projects — Jay Kumar Patil</title>
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
 <style>body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 0 auto; padding: 1.5rem; }</style>
 </head>
 <body>
@@ -391,6 +479,7 @@ fn not_found_page(path: &str) -> String {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>404 — Page Not Found</title>
+<link rel="icon" href="/favicon.ico" type="image/x-icon">
 <style>body {{ font-family: system-ui, sans-serif; max-width: 60rem; margin: 0 auto; padding: 1.5rem; }}</style>
 </head>
 <body>
@@ -420,9 +509,13 @@ fn handle_client(mut stream: TcpStream) {
             }
         }
     }
-    let (status, body) = route(&path);
-    let resp = response(status, &body);
-    let _ = stream.write_all(resp.as_bytes());
+    let resp = if path == "/favicon.ico" {
+        favicon_response()
+    } else {
+        let (status, body) = route(&path);
+        response(status, &body).into_bytes()
+    };
+    let _ = stream.write_all(&resp);
     let _ = stream.flush();
 }
 
@@ -877,6 +970,104 @@ mod tests {
         assert!(body.contains("&gt;"));
         assert!(body.contains("&quot;"));
         assert!(body.contains("&#x27;"));
+    }
+
+    // ==========================================================================
+    // Favicon Tests
+    // ==========================================================================
+
+    #[test]
+    fn favicon_ico_has_valid_icon_directory_and_dimensions() {
+        let ico = favicon_ico();
+        // ICONDIR: reserved=0, type=1 (icon), count=1.
+        assert_eq!(&ico[0..6], &[0u8, 0, 1, 0, 1, 0]);
+        assert_eq!(ico[6], 16); // width
+        assert_eq!(ico[7], 16); // height
+        assert_eq!(u16::from_le_bytes([ico[12], ico[13]]), 32); // bit count
+        let offset = u32::from_le_bytes(ico[18..22].try_into().unwrap()) as usize;
+        assert_eq!(offset, 22); // 6-byte directory + 16-byte entry
+        assert_eq!(
+            u32::from_le_bytes(ico[offset..offset + 4].try_into().unwrap()),
+            40
+        );
+        // header(40) + 16x16 BGRA pixels + 16x4 AND mask
+        assert_eq!(ico.len(), offset + 40 + 16 * 16 * 4 + 64);
+    }
+
+    #[test]
+    fn favicon_response_head_matches_generated_body() {
+        let resp = favicon_response();
+        let split = resp
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("favicon response missing header terminator");
+        let head = String::from_utf8_lossy(&resp[..split]).into_owned();
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"));
+        assert!(head.contains("Content-Type: image/x-icon"));
+        assert!(head.contains(&format!("Content-Length: {}", favicon_ico().len())));
+        assert_eq!(&resp[split + 4..], favicon_ico().as_slice());
+    }
+
+    #[test]
+    fn integration_server_serves_favicon_without_404() {
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server_handle = thread::spawn(move || {
+            if let Some(Ok(stream)) = listener.incoming().next() {
+                handle_client(stream);
+            }
+        });
+
+        thread::sleep(std::time::Duration::from_millis(50));
+
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream
+            .write_all(b"GET /favicon.ico HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        stream.flush().unwrap();
+
+        let mut response = Vec::new();
+        stream.read_to_end(&mut response).unwrap();
+
+        let head_end = response
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("favicon response missing header terminator");
+        let head = String::from_utf8_lossy(&response[..head_end]).into_owned();
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"));
+        assert!(head.contains("Content-Type: image/x-icon"));
+
+        server_handle.join().unwrap();
+    }
+
+    // ==========================================================================
+    // Touch Target Tests
+    // ==========================================================================
+
+    #[test]
+    fn interactive_elements_declare_44px_touch_target_minimums() {
+        // Skip link, theme toggle, nav links, and contact links must each
+        // enforce the 44x44px minimum tap size (skip link, #theme-toggle,
+        // nav a, address a).
+        assert_eq!(PAGE.matches("min-width: 44px").count(), 4);
+        assert_eq!(PAGE.matches("min-height: 44px").count(), 4);
+        assert!(PAGE.contains("display: inline-flex"));
+    }
+
+    #[test]
+    fn page_declares_favicon_link_in_head() {
+        let head_start = PAGE.find("<head>").expect("page missing <head>");
+        let head_end = PAGE.find("</head>").expect("page missing </head>");
+        let head = &PAGE[head_start..head_end];
+        assert!(
+            head.contains("<link rel=\"icon\" href=\"/favicon.ico\" type=\"image/x-icon\">"),
+            "head missing favicon link"
+        );
     }
 
     // ==========================================================================
