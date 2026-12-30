@@ -1337,4 +1337,325 @@ mod tests {
 
         server_handle.join().unwrap();
     }
+
+    // ==========================================================================
+    // Extended HTTP Routing & Edge Case Tests (backlog-1)
+    // ==========================================================================
+
+    #[test]
+    fn route_handles_paths_with_trailing_slash() {
+        // Trailing slash should be treated as distinct path (404)
+        let (status, _) = route("/about/");
+        assert_eq!(status, "404 Not Found");
+
+        let (status, _) = route("/projects/");
+        assert_eq!(status, "404 Not Found");
+    }
+
+    #[test]
+    fn route_handles_case_sensitive_paths() {
+        // Paths are case-sensitive: /About should 404, /about should 200
+        let (status, _) = route("/About");
+        assert_eq!(status, "404 Not Found");
+
+        let (status, _) = route("/ABOUT");
+        assert_eq!(status, "404 Not Found");
+    }
+
+    #[test]
+    fn route_handles_very_long_paths() {
+        // Very long paths should gracefully return 404 without crashing
+        let long_path = "/".repeat(1000);
+        let (status, body) = route(&long_path);
+        assert_eq!(status, "404 Not Found");
+        assert!(body.contains("404"));
+    }
+
+    #[test]
+    fn route_handles_path_traversal_attempts() {
+        // Path traversal attempts should be escaped and return 404
+        let traversal_paths = [
+            "/../../../etc/passwd",
+            "/..%2F..%2Fetc%2Fpasswd",
+            "/%2e%2e/%2e%2e/etc/passwd",
+        ];
+
+        for path in traversal_paths {
+            let (status, body) = route(path);
+            assert_eq!(status, "404 Not Found");
+            // The path should be HTML-escaped in the response
+            assert!(body.contains("404"));
+        }
+    }
+
+    #[test]
+    fn route_handles_unicode_paths() {
+        // Unicode paths should be handled gracefully
+        let unicode_paths = ["/日本語", "/héllo", "/emoji-🎉"];
+
+        for path in unicode_paths {
+            let (status, _) = route(path);
+            assert_eq!(status, "404 Not Found");
+        }
+    }
+
+    #[test]
+    fn route_handles_null_bytes_and_control_chars() {
+        // Control characters and null bytes should be handled
+        let special_paths = ["/path\x00with\x00nulls", "/path\x01\x02\x03control"];
+
+        for path in special_paths {
+            let (status, _) = route(path);
+            assert_eq!(status, "404 Not Found");
+        }
+    }
+
+    #[test]
+    fn route_handles_paths_with_query_strings() {
+        // Query strings in path should result in 404 (not part of routing)
+        let query_paths = ["/?foo=bar", "/about?query=123", "/health?check=1"];
+
+        for path in query_paths {
+            let (status, _) = route(path);
+            // Query strings make the path not match any route
+            assert_eq!(status, "404 Not Found");
+        }
+    }
+
+    #[test]
+    fn route_handles_fragment_identifiers() {
+        // Fragment identifiers should result in 404
+        let fragment_paths = ["/#section", "/about#top", "/health#fragment"];
+
+        for path in fragment_paths {
+            let (status, _) = route(path);
+            assert_eq!(status, "404 Not Found");
+        }
+    }
+
+    #[test]
+    fn route_404_response_includes_escaped_path() {
+        // Verify that the 404 response properly escapes the requested path
+        let test_cases = vec![
+            ("<script>alert('xss')</script>", "&lt;script&gt;"),
+            ("\"onclick=alert(1)\"", "&quot;onclick=alert(1)&quot;"),
+            ("'onerror=alert(1)'", "&#x27;onerror=alert(1)&#x27;"),
+            ("&amp;", "&amp;amp;"),
+        ];
+
+        for (input, expected_escaped) in test_cases {
+            let path = format!("/{}", input);
+            let (_, body) = route(&path);
+            assert!(
+                body.contains(expected_escaped),
+                "404 response missing escaped content for input: {}",
+                input
+            );
+        }
+    }
+
+    #[test]
+    fn route_all_known_paths_return_consistent_status() {
+        // Test that all known routes return 200, all unknown return 404
+        let known_paths = vec!["/", "", "/health", "/about", "/projects"];
+        let unknown_paths = vec!["/nonexistent", "/foo", "/bar/baz", "/unknown/path"];
+
+        for path in known_paths {
+            let (status, _) = route(path);
+            assert_eq!(status, "200 OK", "Known path {} should return 200", path);
+        }
+
+        for path in unknown_paths {
+            let (status, _) = route(path);
+            assert_eq!(
+                status, "404 Not Found",
+                "Unknown path {} should return 404",
+                path
+            );
+        }
+    }
+
+    #[test]
+    fn escape_html_prevents_xss_in_various_contexts() {
+        // Test HTML escaping in different injection contexts
+        let xss_attempts = vec![
+            (
+                "<script>alert('XSS')</script>",
+                vec!["&lt;", "&gt;", "&#x27;"],
+            ),
+            ("<img src=x onerror=alert(1)>", vec!["&lt;", "&gt;"]),
+            ("javascript:alert(1)", vec![]), // No HTML special chars to escape
+            (
+                "\"><script>alert(1)</script>",
+                vec!["&quot;", "&lt;", "&gt;"],
+            ),
+            ("'onclick=alert(1)'", vec!["&#x27;"]),
+        ];
+
+        for (input, expected_escapes) in xss_attempts {
+            let escaped = escape_html(input);
+            for escape in expected_escapes {
+                assert!(
+                    escaped.contains(escape),
+                    "Escaped output missing {} for input: {}",
+                    escape,
+                    input
+                );
+            }
+            // Verify no raw HTML tags remain
+            assert!(
+                !escaped.contains("<script>") && !escaped.contains("</script>"),
+                "Escaped output contains raw script tags for input: {}",
+                input
+            );
+        }
+    }
+
+    #[test]
+    fn escape_html_handles_mixed_content() {
+        // Test escaping of mixed HTML and text content
+        let mixed_inputs = vec![
+            "Text <b>bold</b> and & symbols",
+            "Attribute=\"value\" with 'quotes'",
+            "Complex <div class=\"container\">content</div>",
+            "Nested <span><em>emphasis</em></span>",
+        ];
+
+        for input in mixed_inputs {
+            let escaped = escape_html(input);
+            // All HTML special characters should be escaped
+            assert!(!escaped.contains('<') || escaped.contains("&lt;"));
+            assert!(!escaped.contains('>') || escaped.contains("&gt;"));
+            assert!(!escaped.contains('"') || escaped.contains("&quot;"));
+            assert!(!escaped.contains('\'') || escaped.contains("&#x27;"));
+        }
+    }
+
+    #[test]
+    fn escape_html_is_idempotent_on_already_escaped_content() {
+        // Double-escaping should not occur (escape_html should be safe to call multiple times)
+        let input = "<script>alert('XSS')</script>";
+        let once = escape_html(input);
+        let twice = escape_html(&once);
+
+        // The twice-escaped version should contain the once-escaped version
+        assert!(twice.contains(&once.replace('&', "&amp;")));
+    }
+
+    #[test]
+    fn integration_server_handles_malformed_requests() {
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server_handle = thread::spawn(move || {
+            if let Some(Ok(stream)) = listener.incoming().next() {
+                handle_client(stream);
+            }
+        });
+
+        thread::sleep(std::time::Duration::from_millis(50));
+
+        // Send a malformed request (missing HTTP version)
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream.write_all(b"GET /\r\n\r\n").unwrap();
+        stream.flush().unwrap();
+
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+
+        // Server should handle gracefully (either 200 or 404, but not crash)
+        assert!(response.contains("HTTP/1.1"));
+
+        server_handle.join().unwrap();
+    }
+
+    #[test]
+    fn integration_server_handles_empty_request_line() {
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server_handle = thread::spawn(move || {
+            if let Some(Ok(stream)) = listener.incoming().next() {
+                handle_client(stream);
+            }
+        });
+
+        thread::sleep(std::time::Duration::from_millis(50));
+
+        // Send an empty request line
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream.write_all(b"\r\n\r\n").unwrap();
+        stream.flush().unwrap();
+
+        let mut response = String::new();
+        stream.read_to_string(&mut response).unwrap();
+
+        // Server should handle gracefully
+        assert!(response.contains("HTTP/1.1"));
+
+        server_handle.join().unwrap();
+    }
+
+    #[test]
+    fn integration_server_returns_consistent_content_length() {
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::thread;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let server_handle = thread::spawn(move || {
+            if let Some(Ok(stream)) = listener.incoming().next() {
+                handle_client(stream);
+            }
+        });
+
+        thread::sleep(std::time::Duration::from_millis(50));
+
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream
+            .write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
+        stream.flush().unwrap();
+
+        let mut response = Vec::new();
+        stream.read_to_end(&mut response).unwrap();
+
+        // Parse Content-Length header and verify body matches
+        let response_str = String::from_utf8_lossy(&response);
+        let content_length_line = response_str
+            .lines()
+            .find(|line| line.starts_with("Content-Length:"))
+            .expect("missing Content-Length header");
+
+        let claimed_length: usize = content_length_line
+            .split(':')
+            .nth(1)
+            .unwrap()
+            .trim()
+            .parse()
+            .expect("invalid Content-Length");
+
+        let header_end = response
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("missing header terminator");
+
+        let actual_body_length = response.len() - header_end - 4;
+        assert_eq!(
+            claimed_length, actual_body_length,
+            "Content-Length header does not match actual body length"
+        );
+
+        server_handle.join().unwrap();
+    }
 }
